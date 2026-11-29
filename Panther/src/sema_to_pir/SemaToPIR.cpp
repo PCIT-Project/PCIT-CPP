@@ -5861,6 +5861,8 @@ namespace pcit::panther{
 		const sema::UnionAccessor& union_accessor = 
 			this->context.getSemaBuffer().getUnionAccessor(expr.unionAccessorID());
 
+		const auto ssl = this->create_scoped_source_location(union_accessor.location);
+
 		if constexpr(MODE == GetExprMode::DISCARD){
 			this->get_expr_discard(union_accessor.target);
 			return std::nullopt;

@@ -988,9 +988,10 @@ namespace pcit::panther::sema{
 	///////////////////////////////////
 	// union accessors
 
-	auto SemaBuffer::createUnionAccessor(Expr target, TypeInfo::ID targetTypeID, uint32_t fieldIndex)
-	-> UnionAccessor::ID {
-		return this->internal->union_accessors.emplace_back(target, targetTypeID, fieldIndex);
+	auto SemaBuffer::createUnionAccessor(
+		Expr target, TypeInfo::ID targetTypeID, uint32_t fieldIndex, Location location
+	) -> UnionAccessor::ID {
+		return this->internal->union_accessors.emplace_back(target, targetTypeID, fieldIndex, location);
 	}
 
 	auto SemaBuffer::getUnionAccessor(UnionAccessor::ID id) const -> const UnionAccessor& {

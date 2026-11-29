@@ -588,8 +588,9 @@ namespace pcit::panther::sema{
 			///////////////////////////////////
 			// union accessors
 
-			[[nodiscard]] auto createUnionAccessor(Expr target, TypeInfo::ID targetTypeID, uint32_t fieldIndex)
-				-> UnionAccessor::ID;
+			[[nodiscard]] auto createUnionAccessor(
+				Expr target, TypeInfo::ID targetTypeID, uint32_t fieldIndex, Location location
+			) -> UnionAccessor::ID;
 
 			[[nodiscard]] auto getUnionAccessor(UnionAccessor::ID id) const -> const UnionAccessor&;
 

@@ -1,6 +1,15 @@
 # Change Log
 
 <!---------------------------------->
+<a name="v0.0.441.2"></a>
+## v0.0.441.2
+
+### Panther
+- Fixed race condition when depending on a symbol in a `when` conditional or `when` switch
+- Fixed lowering of union accessor checking
+
+
+<!---------------------------------->
 <a name="v0.0.441.1"></a>
 ## v0.0.441.1
 

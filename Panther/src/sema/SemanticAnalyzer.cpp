@@ -1524,7 +1524,9 @@ namespace pcit::panther{
 						this->context.symbol_proc_manager.getSymbolProc(decl_waited_on_id);
 
 					if(decl_waited_on.parent == &passed_symbol){
-						passed_symbols.emplace(decl_waited_on_id, false);
+						passed_symbols.emplace(
+							decl_waited_on_id, passed_symbol_info.is_in_same_name_scope_as_initial_when
+						);
 						
 					}else if(passed_symbol_info.is_in_same_name_scope_as_initial_when){
 						this->set_waiting_for_is_done(decl_waited_on_id, passed_symbol_info.id);
@@ -1535,35 +1537,12 @@ namespace pcit::panther{
 						this->context.symbol_proc_manager.getSymbolProc(def_waited_on_id);
 
 					if(def_waited_on.parent == &passed_symbol){
-						passed_symbols.emplace(def_waited_on_id, false);
+						passed_symbols.emplace(
+							def_waited_on_id, passed_symbol_info.is_in_same_name_scope_as_initial_when
+						);
 						
 					}else if(passed_symbol_info.is_in_same_name_scope_as_initial_when){
 						this->set_waiting_for_is_done(def_waited_on_id, passed_symbol_info.id);
-					}
-				}
-			}
-
-			if(passed_symbol_info.is_in_same_name_scope_as_initial_when){
-				if(passed_symbol.extra_info.is<SymbolProc::WhenCondInfo>()){
-					const SymbolProc::WhenCondInfo& passed_when_cond_info =
-						passed_symbol.extra_info.as<SymbolProc::WhenCondInfo>();
-
-					for(const SymbolProc::ID& then_id : passed_when_cond_info.then_ids){
-						passed_symbols.emplace(then_id, true);
-					}
-
-					for(const SymbolProc::ID& else_id : passed_when_cond_info.else_ids){
-						passed_symbols.emplace(else_id, true);
-					}
-
-				}else if(passed_symbol.extra_info.is<SymbolProc::WhenSwitchInfo>()){
-					for(
-						const Instruction::WhenSwitch::Case& case_info
-						: passed_symbol.extra_info.as<SymbolProc::WhenSwitchInfo>().cases
-					){
-						for(SymbolProc::ID case_symbol_id : case_info.symbol_scope){
-							passed_symbols.emplace(case_symbol_id, true);
-						}
 					}
 				}
 			}
@@ -9968,9 +9947,11 @@ namespace pcit::panther{
 				}
 				this->context.symbol_proc_manager.symbol_proc_done();
 
+
 				{
-					const auto lock = 
-						std::scoped_lock(passed_symbol.decl_waited_on_lock, passed_symbol.def_waited_on_lock);
+					const auto lock = std::scoped_lock(
+						passed_symbol.decl_waited_on_lock, passed_symbol.def_waited_on_lock
+					);
 
 					#if defined(PCIT_CONFIG_DEBUG)
 						const auto pir_lock = std::scoped_lock(
@@ -9986,7 +9967,9 @@ namespace pcit::panther{
 							this->context.symbol_proc_manager.getSymbolProc(decl_waited_on_id);
 
 						if(decl_waited_on.parent == &passed_symbol){
-							passed_symbols.emplace(decl_waited_on_id, false);
+							passed_symbols.emplace(
+								decl_waited_on_id, passed_symbol_info.is_in_same_name_scope_as_initial_when
+							);
 							
 						}else if(passed_symbol_info.is_in_same_name_scope_as_initial_when){
 							this->set_waiting_for_is_done(decl_waited_on_id, passed_symbol_info.id);
@@ -9997,35 +9980,12 @@ namespace pcit::panther{
 							this->context.symbol_proc_manager.getSymbolProc(def_waited_on_id);
 
 						if(def_waited_on.parent == &passed_symbol){
-							passed_symbols.emplace(def_waited_on_id, false);
+							passed_symbols.emplace(
+								def_waited_on_id, passed_symbol_info.is_in_same_name_scope_as_initial_when
+							);
 							
 						}else if(passed_symbol_info.is_in_same_name_scope_as_initial_when){
 							this->set_waiting_for_is_done(def_waited_on_id, passed_symbol_info.id);
-						}
-					}
-				}
-
-				if(passed_symbol_info.is_in_same_name_scope_as_initial_when){
-					if(passed_symbol.extra_info.is<SymbolProc::WhenCondInfo>()){
-						const SymbolProc::WhenCondInfo& passed_when_cond_info =
-							passed_symbol.extra_info.as<SymbolProc::WhenCondInfo>();
-
-						for(const SymbolProc::ID& then_id : passed_when_cond_info.then_ids){
-							passed_symbols.emplace(then_id, true);
-						}
-
-						for(const SymbolProc::ID& else_id : passed_when_cond_info.else_ids){
-							passed_symbols.emplace(else_id, true);
-						}
-
-					}else if(passed_symbol.extra_info.is<SymbolProc::WhenSwitchInfo>()){
-						for(
-							const Instruction::WhenSwitch::Case& case_info
-							: passed_symbol.extra_info.as<SymbolProc::WhenSwitchInfo>().cases
-						){
-							for(SymbolProc::ID case_symbol_id : case_info.symbol_scope){
-								passed_symbols.emplace(case_symbol_id, true);
-							}
 						}
 					}
 				}
@@ -27802,7 +27762,14 @@ namespace pcit::panther{
 				return Result::ERROR;
 			} break;
 
-			case WaitOnSymbolProcResult::IS_TEMPLATE_SUB_SYMBOL: evo::debugFatalBreak("Shouldn't be possible");
+			case WaitOnSymbolProcResult::IS_TEMPLATE_SUB_SYMBOL:  {
+				this->wait_on_symbol_proc_emit_error(
+					wait_on_symbol_proc_result,
+					instr.infix.rhs,
+					std::format("Identifier \"{}\" was not defined in this scope", rhs_ident_str)
+				);
+				return Result::ERROR;
+			} break;
 
 			case WaitOnSymbolProcResult::NEED_TO_WAIT: {
 				return Result::NEED_TO_WAIT;
@@ -28688,7 +28655,8 @@ namespace pcit::panther{
 							this->context.sema_buffer.createUnionAccessor(
 								sema::Expr(deref),
 								target_type_id,
-								uint32_t(selected_field_index)
+								uint32_t(selected_field_index),
+								this->get_sema_location(this->get_location(instr.infix))
 							)
 						);
 					}else{
@@ -28696,7 +28664,8 @@ namespace pcit::panther{
 							this->context.sema_buffer.createUnionAccessor(
 								lhs.getExpr(),
 								decayed_lhs_type_id,
-								uint32_t(selected_field_index)
+								uint32_t(selected_field_index),
+								this->get_sema_location(this->get_location(instr.infix))
 							)
 						);
 					}

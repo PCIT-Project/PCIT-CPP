@@ -218,6 +218,7 @@ namespace pcit::panther::sema{
 		Expr target;
 		TypeInfo::ID targetTypeID;
 		uint32_t fieldIndex;
+		Location location;
 	};
 
 
