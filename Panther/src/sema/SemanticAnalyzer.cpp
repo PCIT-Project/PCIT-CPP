@@ -8165,7 +8165,7 @@ namespace pcit::panther{
 
 			const bool switch_kind_is_complete = !switch_attrs.value().is_partial & !switch_attrs.value().is_no_jump;
 
-			if(this->check_jump_switch_missing_values_and_unneeded_else(
+			if(this->check_switch_missing_values_and_unneeded_else(
 				decayed_cond_type.baseTypeID(), used_values, else_index, switch_kind_is_complete, instr.when_switch
 			).isError()){
 				return Result::ERROR;
@@ -9509,226 +9509,16 @@ namespace pcit::panther{
 				decayed_cond_type.qualifiers().empty(), "switch cond without #noJump cannot have qualifiers"
 			);
 
-			switch(decayed_cond_type.baseTypeID().kind()){
-				case BaseType::Kind::PRIMITIVE: {
-					const BaseType::Primitive& primitive_type =
-						this->context.getTypeManager().getPrimitive(decayed_cond_type.baseTypeID().primitiveID());
-					
-					switch(primitive_type.kind()){
-						case Token::Kind::TYPE_INT:          case Token::Kind::TYPE_ISIZE:
-						case Token::Kind::TYPE_I_N:          case Token::Kind::TYPE_UINT:
-						case Token::Kind::TYPE_USIZE:        case Token::Kind::TYPE_UI_N:
-						case Token::Kind::TYPE_BYTE:         case Token::Kind::TYPE_TYPEID:
-						case Token::Kind::TYPE_C_WCHAR:      case Token::Kind::TYPE_C_SHORT:
-						case Token::Kind::TYPE_C_USHORT:     case Token::Kind::TYPE_C_INT:
-						case Token::Kind::TYPE_C_UINT:       case Token::Kind::TYPE_C_LONG:
-						case Token::Kind::TYPE_C_ULONG:      case Token::Kind::TYPE_C_LONG_LONG:
-						case Token::Kind::TYPE_C_ULONG_LONG: {
-							const size_t bit_width =
-								this->context.getTypeManager().numBits(decayed_cond_type.baseTypeID(), false);
-
-							const size_t expected_num_cases = [&]() -> size_t {
-								if(bit_width >= sizeof(size_t) * 8){
-									return std::numeric_limits<size_t>::max();
-								}else{
-									return size_t(1) << bit_width;
-								}
-							}();
-
-							if(else_index.has_value()){
-								if(used_values.size() == expected_num_cases && used_values.size() != 0){
-									this->emit_error(
-										"Extraneous [else] in [switch] statement",
-										instr.switch_stmt.cases[*else_index].block
-									);
-									return Result::ERROR;
-								}
-								
-							}else{
-								if(
-									current_switch.kind == sema::Switch::Kind::COMPLETE
-									&& used_values.size() != expected_num_cases
-									&& used_values.size() != 0
-								){
-									const size_t num_missing = expected_num_cases - used_values.size();
-
-									if(num_missing == 1){
-										this->emit_error(
-											std::format("Missing 1 case in [switch] statement", num_missing),
-											instr.switch_stmt
-										);
-										return Result::ERROR;
-										
-									}else{
-										this->emit_error(
-											std::format("Missing {} cases in [switch] statement", num_missing),
-											instr.switch_stmt
-										);
-										return Result::ERROR;
-									}
-								}
-							}
-						} break;
-
-						case Token::Kind::TYPE_CHAR: {
-							if(else_index.has_value()){
-								if(used_values.size() == 256){
-									this->emit_error(
-										"Extraneous [else] in [switch] statement",
-										instr.switch_stmt.cases[*else_index].block
-									);
-									return Result::ERROR;
-								}
-								
-							}else{
-								if(
-									current_switch.kind == sema::Switch::Kind::COMPLETE
-									&& used_values.size() != 256
-								){
-									const size_t num_missing = 256 - used_values.size();
-
-									if(num_missing == 1){
-										this->emit_error(
-											std::format("Missing 1 case in [switch] statement", num_missing),
-											instr.switch_stmt
-										);
-										return Result::ERROR;
-										
-									}else{
-										this->emit_error(
-											std::format("Missing {} cases in [switch] statement", num_missing),
-											instr.switch_stmt
-										);
-										return Result::ERROR;
-									}
-								}
-							}
-						} break;
-
-						case Token::Kind::TYPE_BOOL: case Token::Kind::TYPE_BOOL32: {
-							if(else_index.has_value()){
-								if(used_values.size() == 2){
-									this->emit_error(
-										"Extraneous [else] in [switch] statement",
-										instr.switch_stmt.cases[*else_index].block
-									);
-									return Result::ERROR;
-								}
-								
-							}else{
-								if(
-									current_switch.kind == sema::Switch::Kind::COMPLETE
-									&& used_values.size() != 2
-								){
-									const size_t num_missing = 2 - used_values.size();
-
-									if(num_missing == 1){
-										this->emit_error(
-											"Missing 1 case in [switch] statement",
-											instr.switch_stmt
-										);
-										return Result::ERROR;
-										
-									}else{
-										this->emit_error(
-											"Missing 2 cases in [switch] statement",
-											instr.switch_stmt
-										);
-										return Result::ERROR;
-									}
-								}
-							}
-						} break;
-
-						case Token::Kind::TYPE_F16:  case Token::Kind::TYPE_F32:
-						case Token::Kind::TYPE_F64:  case Token::Kind::TYPE_F80:
-						case Token::Kind::TYPE_F128: case Token::Kind::TYPE_RAWPTR:
-						case Token::Kind::TYPE_C_LONG_DOUBLE: {
-							evo::debugFatalBreak("Invalid switch cond type (base type)");
-						} break;
-
-						default: evo::debugFatalBreak("Not a type");
-					}
-				} break;
-
-				case BaseType::Kind::UNION: {
-					const BaseType::Union& union_type =
-						this->context.getTypeManager().getUnion(decayed_cond_type.baseTypeID().unionID());
-
-					evo::debugAssert(union_type.isUntagged == false, "Invalid switch cond type (base type)");
-
-					if(else_index.has_value()){
-						if(used_values.size() == union_type.fields.size()){
-							this->emit_error(
-								"Extraneous [else] in [switch] statement", instr.switch_stmt.cases[*else_index].block
-							);
-							return Result::ERROR;
-						}
-						
-					}else{
-						if(
-							current_switch.kind == sema::Switch::Kind::COMPLETE
-							&& used_values.size() != union_type.fields.size()
-						){
-							const size_t num_missing = union_type.fields.size() - used_values.size();
-
-							if(num_missing == 1){
-								this->emit_error(
-									std::format("Missing 1 case in [switch] statement", num_missing), instr.switch_stmt
-								);
-								return Result::ERROR;
-								
-							}else{
-								this->emit_error(
-									std::format("Missing {} cases in [switch] statement", num_missing),
-									instr.switch_stmt
-								);
-								return Result::ERROR;
-							}
-						}
-					}
-				} break;
-
-				case BaseType::Kind::ENUM: {
-					const BaseType::Enum& enum_type =
-						this->context.getTypeManager().getEnum(decayed_cond_type.baseTypeID().enumID());
-
-					if(else_index.has_value()){
-						if(used_values.size() == enum_type.enumerators.size()){
-							this->emit_error(
-								"Extraneous [else] in [switch] statement", instr.switch_stmt.cases[*else_index].block
-							);
-							return Result::ERROR;
-						}
-						
-					}else{
-						if(
-							current_switch.kind == sema::Switch::Kind::COMPLETE
-							&& used_values.size() != enum_type.enumerators.size()
-						){
-							const size_t num_missing = enum_type.enumerators.size() - used_values.size();
-
-							if(num_missing == 1){
-								this->emit_error(
-									std::format("Missing 1 case in [switch] statement", num_missing), instr.switch_stmt
-								);
-								return Result::ERROR;
-								
-							}else{
-								this->emit_error(
-									std::format("Missing {} cases in [switch] statement", num_missing),
-									instr.switch_stmt
-								);
-								return Result::ERROR;
-							}
-						}
-					}
-				} break;
-
-				default: {
-					evo::debugFatalBreak("Invalid switch cond type (base type)");
-				} break;
+			if(this->check_switch_missing_values_and_unneeded_else(
+				decayed_cond_type.baseTypeID(),
+				used_values,
+				else_index,
+				current_switch.kind == sema::Switch::Kind::COMPLETE,
+				instr.switch_stmt
+			).isError()){
+				return Result::ERROR;
 			}
+
 		}else{
 			this->emit_error("Switch statements with `#noJump` are currently unimplemented", instr.switch_stmt);
 			return Result::ERROR;
@@ -9837,7 +9627,7 @@ namespace pcit::panther{
 
 			const bool switch_kind_is_complete = !switch_attrs.value().is_partial & !switch_attrs.value().is_no_jump;
 
-			if(this->check_jump_switch_missing_values_and_unneeded_else(
+			if(this->check_switch_missing_values_and_unneeded_else(
 				decayed_cond_type.baseTypeID(), used_values, else_index, switch_kind_is_complete, instr.when_switch_stmt
 			).isError()){
 				return Result::ERROR;
@@ -36525,7 +36315,7 @@ namespace pcit::panther{
 
 
 
-	auto SemanticAnalyzer::check_jump_switch_missing_values_and_unneeded_else(
+	auto SemanticAnalyzer::check_switch_missing_values_and_unneeded_else(
 		BaseType::ID cond_base_type,
 		const std::unordered_set<core::GenericValue>& used_values,
 		std::optional<size_t> else_index,
@@ -36548,7 +36338,14 @@ namespace pcit::panther{
 					case Token::Kind::TYPE_C_ULONG:      case Token::Kind::TYPE_C_LONG_LONG:
 					case Token::Kind::TYPE_C_ULONG_LONG: {
 						const size_t bit_width = this->context.getTypeManager().numBits(cond_base_type, false);
-						const size_t expected_num_cases = size_t(1) << bit_width; // 0 means > 2^64
+
+						const size_t expected_num_cases = [&]() -> size_t {
+							if(bit_width >= sizeof(size_t) * 8){
+								return std::numeric_limits<size_t>::max();
+							}else{
+								return size_t(1) << bit_width;
+							}
+						}();
 
 						if(else_index.has_value()){
 							if(used_values.size() == expected_num_cases && used_values.size() != 0){

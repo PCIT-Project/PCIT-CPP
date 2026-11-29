@@ -1,6 +1,14 @@
 # Change Log
 
 <!---------------------------------->
+<a name="v0.0.441.3"></a>
+## v0.0.441.3
+
+### Panther
+- Fixed checking for missing `case`s and uneeded `else` in `when` `switch`
+
+
+<!---------------------------------->
 <a name="v0.0.441.2"></a>
 ## v0.0.441.2
 

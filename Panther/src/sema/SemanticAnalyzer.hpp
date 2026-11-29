@@ -821,7 +821,7 @@ namespace pcit::panther{
 			[[nodiscard]] auto type_is_valid_jump_switch_cond(TypeInfo::ID cond_type_id, const auto& ast_switch_stmt)
 				-> evo::Result<>;
 
-			[[nodiscard]] auto check_jump_switch_missing_values_and_unneeded_else(
+			[[nodiscard]] auto check_switch_missing_values_and_unneeded_else(
 				BaseType::ID cond_base_type,
 				const std::unordered_set<core::GenericValue>& used_values,
 				std::optional<size_t> else_index,
