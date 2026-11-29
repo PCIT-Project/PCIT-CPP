@@ -10256,7 +10256,6 @@ namespace pcit::panther{
 					} break;
 
 					case IntrinsicFunc::Kind::COMPLETE_INIT: {
-						// TODO(NOW): check if within valid scope/function 
 						if(this->currently_in_func() == false){
 							this->emit_error("Invalid scope for `@completeInit()`", instr.func_call);
 							return Result::ERROR;
@@ -15781,8 +15780,13 @@ namespace pcit::panther{
 				const TypeInfo::ID target_type_id = template_args[0].as<TypeInfo::ID>();
 				const TypeInfo::ID interface_type_id = template_args[1].as<TypeInfo::ID>();
 
+				const TypeInfo::ID decayed_target_type_id =
+					this->context.getTypeManager().decayType<false, false>(target_type_id);
+				const TypeInfo::ID decayed_interface_type_id =
+					this->context.getTypeManager().decayType<false, false>(interface_type_id);
+
 				if(
-					this->context.getTypeManager().getTypeInfo(target_type_id).baseTypeID().kind()
+					this->context.getTypeManager().getTypeInfo(decayed_target_type_id).baseTypeID().kind()
 						== BaseType::Kind::INTERFACE
 				){
 					this->emit_error(
@@ -15792,10 +15796,11 @@ namespace pcit::panther{
 					return Result::ERROR;
 				}
 
-				const TypeInfo& interface_type_info = this->context.getTypeManager().getTypeInfo(interface_type_id);
+				const TypeInfo& decayed_interface_type_info =
+					this->context.getTypeManager().getTypeInfo(decayed_interface_type_id);
 				if(
-					interface_type_info.qualifiers().empty() == false
-					|| interface_type_info.baseTypeID().kind() != BaseType::Kind::INTERFACE
+					decayed_interface_type_info.qualifiers().empty() == false
+					|| decayed_interface_type_info.baseTypeID().kind() != BaseType::Kind::INTERFACE
 				){
 					this->emit_error(
 						"This template argument must be an interface type",
@@ -15805,8 +15810,8 @@ namespace pcit::panther{
 				}
 
 				const evo::Expected<bool, Result> implements_result = this->type_implements_interface(
-					this->context.getTypeManager().getInterface(interface_type_info.baseTypeID().interfaceID()),
-					target_type_id,
+					this->context.getTypeManager().getInterface(decayed_interface_type_info.baseTypeID().interfaceID()),
+					template_args[0].as<TypeInfo::ID>(),
 					this->get_location(instr.func_call)
 				);
 

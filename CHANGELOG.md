@@ -1,6 +1,14 @@
 # Change Log
 
 <!---------------------------------->
+<a name="v0.0.441.1"></a>
+## v0.0.441.1
+
+### Panther
+- Fixed `@_implementsInterface()` checking when using aliases
+
+
+<!---------------------------------->
 <a name="v0.0.441.0"></a>
 ## v0.0.441.0
 
