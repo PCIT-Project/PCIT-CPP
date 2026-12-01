@@ -1009,12 +1009,12 @@ namespace pcit::panther{
 		struct Interface{
 			using ID = InterfaceID;
 
-			struct Impl{
+			struct Impl{ // Created via TypeManager::createInterfaceIm
 				const AST::InterfaceImpl& astInterfaceImpl;
 				evo::SmallVector<evo::Variant<sema::FuncID, sema::TemplatedFuncID>> methods{}; // may only access if symbolProc is nullopt or waited on def
 				
-				std::optional<SymbolProcID> symbolProc = std::nullopt;
-				mutable std::atomic<bool> isDefCompleted = false;
+				std::optional<SymbolProcID> symbolProc = std::nullopt; // only need to check `isDefCompleted` if non-null
+				std::atomic<bool> isDefCompleted = false;
 			};
 
 			struct DeducerImpl{
@@ -1088,7 +1088,7 @@ namespace pcit::panther{
 			// may only be templated if `isPolymorphic == false`
 			evo::SmallVector<evo::Variant<sema::FuncID, sema::TemplatedFuncID>> methods{};
 
-			std::unordered_map<TypeInfoID, const Impl&> impls{};
+			std::unordered_map<TypeInfoID, Impl&> impls{};
 			mutable evo::SpinLock implsLock{};
 
 			evo::SmallVector<const DeducerImpl*> deducerImpls{}; // TODO(PERF): make StepVector?

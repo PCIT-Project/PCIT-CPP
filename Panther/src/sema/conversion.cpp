@@ -166,39 +166,57 @@ namespace pcit::panther::sema{
 							const sema::Expr addr_of =
 								context.getSemaBuffer().getAddrOf(init_array_ref_expr.expr.addrOfID());
 
-							if(addr_of.kind() == sema::Expr::Kind::AGGREGATE_VALUE){
-								std::optional<pir::GlobalVar::ID> global_buffer =
-									context.sema_to_pir_data.lookupComptimeBuffer(addr_of);
+							switch(addr_of.kind()){
+								case sema::Expr::Kind::AGGREGATE_VALUE: {
+									std::optional<pir::GlobalVar::ID> global_buffer =
+										context.sema_to_pir_data.lookupComptimeBuffer(addr_of);
 
-								if(global_buffer.has_value() == false){
-									const TypeInfo::ID aggregate_type_id = context.getTypeManager().getOrCreateTypeInfo(
-										TypeInfo(
-											context.getSemaBuffer().getAggregateValue(addr_of.aggregateValueID()).typeID
-										)
-									);
+									if(global_buffer.has_value() == false){
+										const TypeInfo::ID aggregate_type_id =
+											context.getTypeManager().getOrCreateTypeInfo(
+												TypeInfo(
+													context.getSemaBuffer().getAggregateValue(
+														addr_of.aggregateValueID()
+													).typeID
+												)
+											);
 
+										auto sema_to_pir =
+											SemaToPIR(context, context.pir_module, context.sema_to_pir_data);
+										global_buffer = sema_to_pir.createGlobalBuffer(addr_of, aggregate_type_id);
+									}
+
+									const core::GenericValue& generic_value =
+										context.execution_engine.getOrLowerGlobalVarValue(*global_buffer);
+
+									return generic_value.dataRange().data();
+								} break;
+
+								case sema::Expr::Kind::STRING_VALUE: {
 									auto sema_to_pir = SemaToPIR(context, context.pir_module, context.sema_to_pir_data);
-									global_buffer = sema_to_pir.createGlobalBuffer(addr_of, aggregate_type_id);
-								}
+									const pir::GlobalVar::ID global_string = sema_to_pir.createGlobalString(addr_of);
 
-								const core::GenericValue& generic_value =
-									context.execution_engine.getOrLowerGlobalVarValue(*global_buffer);
+									const core::GenericValue& generic_value =
+										context.execution_engine.getOrLowerGlobalVarValue(global_string);
 
-								return generic_value.dataRange().data();
+									return generic_value.dataRange().data();
+								} break;
 
-							}else{
-								evo::debugAssert(
-									addr_of.kind() == sema::Expr::Kind::STRING_VALUE,
-									"Unknown data target for comptime array ref"
-								);
+								case sema::Expr::Kind::GLOBAL_VAR: {
+									const sema::GlobalVar& global_var =
+										context.getSemaBuffer().getGlobalVar(addr_of.globalVarID());
 
-								auto sema_to_pir = SemaToPIR(context, context.pir_module, context.sema_to_pir_data);
-								const pir::GlobalVar::ID global_string = sema_to_pir.createGlobalString(addr_of);
+									const core::GenericValue& generic_value =
+										context.execution_engine.getOrLowerGlobalVarValue(
+											*global_var.comptimePIRGlobal
+										);
 
-								const core::GenericValue& generic_value =
-									context.execution_engine.getOrLowerGlobalVarValue(global_string);
+									return generic_value.dataRange().data();
+								} break;
 
-								return generic_value.dataRange().data();
+								default: {
+									evo::debugFatalBreak("Unknown data target for comptime array ref");
+								} break;
 							}
 						} break;
 

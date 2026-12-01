@@ -6880,21 +6880,21 @@ namespace pcit::panther{
 		SymbolProc::InterfaceImplInfo& info = this->symbol_proc.extra_info.as<SymbolProc::InterfaceImplInfo>();
 
 		if(info.target_interface.isPolymorphic){
-			const TypeInfo::ID current_type_id = [&](){
-				if(info.type_info.is<SymbolProc::InterfaceImplInfo::ParentTypeInfo>()){
-					return this->context.type_manager.getOrCreateTypeInfo(
-						TypeInfo(BaseType::ID(this->scope.getCurrentEncapsulatingSymbol().as<BaseType::Struct::ID>()))
-					);
-					
-				}else{
-					return info.type_info.as<TypeInfo::ID>();
-				}
-			}();
+			auto current_type_id = std::optional<TypeInfo::ID>();
+			if(info.type_info.is<SymbolProc::InterfaceImplInfo::ParentTypeInfo>()){
+				current_type_id = this->context.type_manager.getOrCreateTypeInfo(
+					TypeInfo(BaseType::ID(this->scope.getCurrentEncapsulatingSymbol().as<BaseType::Struct::ID>()))
+				);
+				
+			}else{
+				if(this->context.getTypeManager().isTypeDeducer(info.type_info.as<TypeInfo::ID>()) == false){
+					current_type_id = info.type_info.as<TypeInfo::ID>();
 
-			const BaseType::Interface::Impl& interface_impl = [&]() -> const BaseType::Interface::Impl& {
-				const auto lock = std::scoped_lock(info.target_interface.implsLock);
-				return info.target_interface.impls.at(current_type_id);
-			}();
+				}else{
+					this->propagate_finished_pir_def();
+					return Result::SUCCESS;
+				}
+			}
 
 
 			const bool should_comptime_lower = [&]() -> bool {
@@ -6914,11 +6914,16 @@ namespace pcit::panther{
 			}();
 
 			if(should_comptime_lower){
+				const BaseType::Interface::Impl& interface_impl = [&]() -> const BaseType::Interface::Impl& {
+					const auto lock = std::scoped_lock(info.target_interface.implsLock);
+					return info.target_interface.impls.at(*current_type_id);
+				}();
+
 				auto pir_timer = this->set_scope_pir_timer();
 
 				auto sema_to_pir = SemaToPIR(this->context, this->context.pir_module, this->context.sema_to_pir_data);
 				sema_to_pir.lowerInterfaceVTableComptime(
-					info.target_interface_id, current_type_id, interface_impl.methods
+					info.target_interface_id, *current_type_id, interface_impl.methods
 				);
 			}
 		}
@@ -27794,39 +27799,38 @@ namespace pcit::panther{
 				return target_interface.impls.at(*impl_instantiation_type_id);
 			}();
 
-			{ // wait on instantiating symbol proc if needed
-				if(interface_impl.isDefCompleted == false){
-					SymbolProc& target_impl_symbol_proc =
-						this->context.symbol_proc_manager.getSymbolProc(*interface_impl.symbolProc);
+			// wait on instantiating symbol proc if needed
+			if(interface_impl.symbolProc.has_value() && interface_impl.isDefCompleted == false){
+				SymbolProc& target_impl_symbol_proc =
+					this->context.symbol_proc_manager.getSymbolProc(*interface_impl.symbolProc);
 
-					const SymbolProc::WaitOnResult wait_on_result =
-						target_impl_symbol_proc.waitOnDefIfNeeded(this->symbol_proc.getID(), this->context);
-						
-					switch(wait_on_result){
-						case SymbolProc::WaitOnResult::NOT_NEEDED:
-							break;
+				const SymbolProc::WaitOnResult wait_on_result =
+					target_impl_symbol_proc.waitOnDefIfNeeded(this->symbol_proc.getID(), this->context);
+					
+				switch(wait_on_result){
+					case SymbolProc::WaitOnResult::NOT_NEEDED:
+						break;
 
-						case SymbolProc::WaitOnResult::WAITING_UNSUSPEND: {
-							this->context.symbol_proc_manager.symbol_proc_unsuspended();
-							this->context.add_task_to_work_manager(*interface_impl.symbolProc);
-							[[fallthrough]];
-						}
-
-						case SymbolProc::WaitOnResult::WAITING:
-							return Result::NEED_TO_WAIT;
-
-						case SymbolProc::WaitOnResult::WAS_ERRORED:
-							return Result::ERROR;
-
-						case SymbolProc::WaitOnResult::WAS_PASSED_ON_BY_WHEN:
-							evo::debugFatalBreak("Shouldn't be possible");
-
-						case SymbolProc::WaitOnResult::CIRCULAR_DEP_DETECTED:
-							return Result::ERROR;
-
-						case SymbolProc::WaitOnResult::IS_TEMPLATE_SUB_SYMBOL:
-							evo::debugFatalBreak("Shouldn't be possible");
+					case SymbolProc::WaitOnResult::WAITING_UNSUSPEND: {
+						this->context.symbol_proc_manager.symbol_proc_unsuspended();
+						this->context.add_task_to_work_manager(*interface_impl.symbolProc);
+						[[fallthrough]];
 					}
+
+					case SymbolProc::WaitOnResult::WAITING:
+						return Result::NEED_TO_WAIT;
+
+					case SymbolProc::WaitOnResult::WAS_ERRORED:
+						return Result::ERROR;
+
+					case SymbolProc::WaitOnResult::WAS_PASSED_ON_BY_WHEN:
+						evo::debugFatalBreak("Shouldn't be possible");
+
+					case SymbolProc::WaitOnResult::CIRCULAR_DEP_DETECTED:
+						return Result::ERROR;
+
+					case SymbolProc::WaitOnResult::IS_TEMPLATE_SUB_SYMBOL:
+						evo::debugFatalBreak("Shouldn't be possible");
 				}
 			}
 
@@ -39691,7 +39695,7 @@ namespace pcit::panther{
 
 
 
-		const BaseType::Interface::Impl* existing_impl = nullptr;
+		BaseType::Interface::Impl* existing_impl = nullptr;
 
 		{
 			const TypeInfo::ID target_type_id = [&](){

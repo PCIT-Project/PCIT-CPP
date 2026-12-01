@@ -1,6 +1,16 @@
 # Change Log
 
 <!---------------------------------->
+<a name="v0.0.442.1"></a>
+## v0.0.442.1
+
+### Panther
+- Fixed race condition when using interface `impl`s
+- Fixed deducer `impls` instantiations that are defined within the interface
+- Fixed comptime address of global varibale
+
+
+<!---------------------------------->
 <a name="v0.0.442.0"></a>
 ## v0.0.442.0
 
