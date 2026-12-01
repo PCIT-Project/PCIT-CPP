@@ -350,6 +350,7 @@ namespace pcit::panther::AST{
 	struct WhenConditional{
 		Token::ID keyword;
 		Node cond;
+		Node attributeBlock;
 		Node thenBlock;
 		std::optional<Node> elseBlock; // either `Block` or `WhenConditional`
 	};

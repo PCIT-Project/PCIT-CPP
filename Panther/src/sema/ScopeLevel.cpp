@@ -519,6 +519,13 @@ namespace pcit::panther::sema{
 
 
 
+	auto ScopeLevel::importIdentsFromAnotherScopeLevel(const ScopeLevel& other) -> void {
+		const auto lock = std::scoped_lock(other.idents_lock, this->idents_lock);
+
+		this->ids = other.ids;
+		this->disallowed_idents_for_shadowing = other.disallowed_idents_for_shadowing;
+	}
+
 
 
 	auto ScopeLevel::addIdentValueState(ValueStateID value_state_id, ValueState state) -> void {

@@ -1328,19 +1328,31 @@ namespace pthr{
 
 
 			auto print_conditional(const panther::AST::Conditional& conditional) -> void {
-				this->print_conditional_impl<false>(conditional.cond, conditional.thenBlock, conditional.elseBlock);
+				this->print_conditional_impl<false>(
+					conditional.cond, conditional.thenBlock, conditional.elseBlock, std::nullopt
+				);
 			}
 
 			auto print_conditional(const panther::AST::WhenConditional& conditional) -> void {
-				this->print_conditional_impl<true>(conditional.cond, conditional.thenBlock, conditional.elseBlock);
+				this->print_conditional_impl<true>(
+					conditional.cond, conditional.thenBlock, conditional.elseBlock, conditional.attributeBlock
+				);
 			}
 
 			template<bool IS_WHEN>
 			auto print_conditional_impl(
 				const panther::AST::Node& cond,
 				const panther::AST::Node& then_block,
-				const std::optional<panther::AST::Node>& else_block
+				const std::optional<panther::AST::Node>& else_block,
+				std::optional<panther::AST::Node> attributes
 			) -> void {
+				if constexpr(IS_WHEN){
+					evo::debugAssert(attributes.has_value(), "When conditional must have attribute block");
+				}else{
+					evo::debugAssert(attributes.has_value() == false, "if conditional cannot have attribute block");
+				}
+
+
 				this->indenter.print();
 				if constexpr(IS_WHEN){
 					this->print_major_header("When Conditional");
@@ -1357,6 +1369,11 @@ namespace pthr{
 					this->printer.println();
 					this->print_expr(cond);
 					this->indenter.pop();
+
+					if constexpr(IS_WHEN){
+						this->indenter.set_arrow();
+						this->print_attribute_block(this->ast_buffer.getAttributeBlock(*attributes));
+					}
 
 					this->indenter.print_arrow();
 					this->print_minor_header("Then");

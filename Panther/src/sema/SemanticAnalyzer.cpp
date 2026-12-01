@@ -1708,13 +1708,34 @@ namespace pcit::panther{
 
 
 		///////////////////////////////////
-		// setup member statements
+		// create scope
 
-		this->push_scope_level(nullptr, created_struct.structID());
+		if constexpr(IS_INSTANTIATION){
+			this->get_current_scope_level().addSubScope();
+
+			sema::ScopeLevel::ID created_scope_level_id = this->context.sema_buffer.getScopeManager().createLevel(
+				this->get_current_scope_level().warn_context, nullptr
+			);
+
+			sema::ScopeLevel& created_scope_level =
+				this->context.sema_buffer.getScopeManager().getLevel(created_scope_level_id);
+
+			created_scope_level.importIdentsFromAnotherScopeLevel(
+				*this->context.getTypeManager().getStructTemplate(*instr.struct_template_id).scopeLevel
+			);
+
+			this->scope.pushLevel(created_scope_level_id, created_struct.structID());
+
+		}else{
+			this->push_scope_level(nullptr, created_struct.structID());
+		}
 
 		BaseType::Struct& created_struct_ref = this->context.type_manager.getStruct(created_struct.structID());
 		created_struct_ref.scopeLevel = &this->get_current_scope_level();
 
+
+		///////////////////////////////////
+		// setup member statements
 
 		for(SymbolProc::ID member_stmt_id : struct_info.stmts){
 			SymbolProc& member_stmt = this->context.symbol_proc_manager.getSymbolProc(member_stmt_id);
@@ -9541,8 +9562,8 @@ namespace pcit::panther{
 		const AST::AttributeBlock& attribute_block = 
 			this->source.getASTBuffer().getAttributeBlock(instr.when_switch_stmt.attributeBlock);
 
-		const evo::Result<SwitchAttrs> switch_attrs =
-			this->analyze_switch_attrs(attribute_block, instr.attribute_params_info);
+		const evo::Result<WhenSwitchAttrs> switch_attrs =
+			this->analyze_when_switch_attrs(attribute_block, instr.attribute_params_info);
 		if(switch_attrs.isError()){ return Result::ERROR; }
 
 
@@ -9638,28 +9659,58 @@ namespace pcit::panther{
 			//////////////////
 			// select case
 
-			const core::GenericInt& cond_value =
-				this->context.getSemaBuffer().getIntValue(cond.getExpr().intValueID()).value;
-
 			auto selected_case_index = std::optional<size_t>();
-			for(size_t i = 0; const Instruction::WhenSwitch::Case& when_switch_case : instr.cases){
-				for(size_t j = 0; const SymbolProc::TermInfoID value_id : when_switch_case.values){
-					TermInfo& value_term_info = this->get_term_info(value_id);
 
-					const core::GenericInt& value =
-						this->context.getSemaBuffer().getIntValue(value_term_info.getExpr().intValueID()).value;
-					
-					if(cond_value.eq(value)){
-						selected_case_index = i;
-						break;
+			if(
+				cond.type_id.as<TypeInfo::ID>() != TypeManager::getTypeBool()
+				&& cond.type_id.as<TypeInfo::ID>() != TypeManager::getTypeBool32()
+			){
+				const core::GenericInt& cond_value =
+					this->context.getSemaBuffer().getIntValue(cond.getExpr().intValueID()).value;
+
+				for(size_t i = 0; const Instruction::WhenSwitch::Case& when_switch_case : instr.cases){
+					for(size_t j = 0; const SymbolProc::TermInfoID value_id : when_switch_case.values){
+						TermInfo& value_term_info = this->get_term_info(value_id);
+
+						const core::GenericInt& value =
+							this->context.getSemaBuffer().getIntValue(value_term_info.getExpr().intValueID()).value;
+						
+						if(cond_value.eq(value)){
+							selected_case_index = i;
+							break;
+						}
+
+						j += 1;
 					}
 
-					j += 1;
+					if(selected_case_index.has_value()){ break; }
+
+					i += 1;
 				}
 
-				if(selected_case_index.has_value()){ break; }
+			}else{
+				const bool cond_value =
+					this->context.getSemaBuffer().getBoolValue(cond.getExpr().boolValueID()).value;
 
-				i += 1;
+				for(size_t i = 0; const Instruction::WhenSwitch::Case& when_switch_case : instr.cases){
+					for(size_t j = 0; const SymbolProc::TermInfoID value_id : when_switch_case.values){
+						TermInfo& value_term_info = this->get_term_info(value_id);
+
+						const bool value =
+							this->context.getSemaBuffer().getBoolValue(value_term_info.getExpr().boolValueID()).value;
+						
+						if(cond_value == value){
+							selected_case_index = i;
+							break;
+						}
+
+						j += 1;
+					}
+
+					if(selected_case_index.has_value()){ break; }
+
+					i += 1;
+				}
 			}
 
 			if(selected_case_index.has_value() == false){
@@ -41261,6 +41312,59 @@ namespace pcit::panther{
 
 		return SwitchAttrs{
 			.is_no_jump = attr_no_jump.is_set(),
+			.is_partial = attr_partial.is_set(),
+		};
+	}
+
+
+
+	auto SemanticAnalyzer::analyze_when_switch_attrs(
+		const AST::AttributeBlock& attribute_block, evo::ArrayProxy<Instruction::AttributeParams> attribute_params_info
+	) -> evo::Result<WhenSwitchAttrs> {
+		auto attr_no_jump = Attribute(*this, "noJump");
+		auto attr_partial = Attribute(*this, "partial");
+
+		for(size_t i = 0; const AST::AttributeBlock::Attribute& attribute : attribute_block.attributes){
+			EVO_DEFER([&](){ i += 1; });
+			
+			const std::string_view attribute_str = this->source.getTokenBuffer()[attribute.attribute].getString();
+
+			if(attribute_str == "noJump"){
+				if(attribute_params_info[i].empty() == false){
+					this->emit_error("Attribute #noJump does not accept any arguments", attribute.args.front());
+					return evo::resultError;
+				}
+
+				if(attr_no_jump.set(attribute.attribute).isError()){ return evo::resultError; }
+
+				if(attr_partial.is_set()){
+					this->emit_error("A function cannot have both attribute #noJump and #partial", attribute.attribute);
+					return evo::resultError;
+				}
+
+			}else if(attribute_str == "partial"){
+				if(attribute_params_info[i].empty() == false){
+					this->emit_error("Attribute #partial does not accept any arguments", attribute.args.front());
+					return evo::resultError;
+				}
+
+				if(attr_partial.set(attribute.attribute).isError()){ return evo::resultError; }
+
+				if(attr_no_jump.is_set()){
+					this->emit_error("A function cannot have both attribute #partial and #noJump", attribute.attribute);
+					return evo::resultError;
+				}
+
+			}else if(attribute_str == "nonTemplateDependent"){
+				// handled in SymbolProcBuilder
+
+			}else{
+				this->emit_error(std::format("Unknown when switch attribute #{}", attribute_str), attribute.attribute);
+				return evo::resultError;
+			}
+		}
+
+		return WhenSwitchAttrs{
 			.is_partial = attr_partial.is_set(),
 		};
 	}

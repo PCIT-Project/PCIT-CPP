@@ -1260,6 +1260,15 @@ namespace pcit::panther{
 			return Result::Code::ERROR;
 		}
 
+
+		auto attributes = std::optional<AST::Node>();
+		if constexpr(IS_WHEN){
+			const Result attributes_res = this->parse_attribute_block();
+			if(attributes_res.code() == Result::Code::ERROR){ return Result::Code::ERROR; }
+			attributes = attributes_res.value();
+		}
+
+
 		const Result then_block = this->parse_block(BlockLabelRequirement::NOT_ALLOWED);
 		if(this->check_result(then_block, "statement block in conditional statement").isError()){
 			return Result::Code::ERROR;
@@ -1335,7 +1344,7 @@ namespace pcit::panther{
 
 		if constexpr(IS_WHEN){
 			return this->source.ast_buffer.createWhenConditional(
-				keyword_token_id, cond.value(), then_block.value(), else_block
+				keyword_token_id, cond.value(), *attributes, then_block.value(), else_block
 			);
 		}else{
 			return this->source.ast_buffer.createConditional(

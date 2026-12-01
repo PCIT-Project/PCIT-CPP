@@ -410,6 +410,9 @@ namespace pcit::panther::sema{
 			[[nodiscard]] auto lookupDisallowedIdentForShadowing(std::string_view ident) const -> const IdentID*;
 
 
+			auto importIdentsFromAnotherScopeLevel(const ScopeLevel& other) -> void;
+
+
 			[[nodiscard]] auto getIdents() const 
 				-> evo::IterRange<std::unordered_map<std::string_view, IdentID>::const_iterator>;
 

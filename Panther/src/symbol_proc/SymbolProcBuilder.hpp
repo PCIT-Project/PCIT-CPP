@@ -30,10 +30,17 @@ namespace pcit::panther{
 				ONLY,
 				EVERYTHING_ELSE,
 			};
+			enum class NonTemplateDependentRequirement{
+				EITHER,
+				MUST_HAVE,
+				MUST_NOT_HAVE,
+			};
 			[[nodiscard]] auto build(
 				const AST::Node& stmt,
-				NonTemplateDependentMode non_template_dependent_mode = NonTemplateDependentMode::EVERYTHING_ELSE
-			) -> evo::Result<std::optional<SymbolProc::ID>>; // nullopt if skipped due to `non_template_dependent_mode`
+				NonTemplateDependentMode non_template_dependent_mode = NonTemplateDependentMode::EVERYTHING_ELSE,
+				NonTemplateDependentRequirement non_template_dependent_requirement
+					= NonTemplateDependentRequirement::EITHER
+			) -> evo::Result<SymbolProc::ID>;
 
 			// for struct
 			[[nodiscard]] auto buildTemplateInstance(
@@ -95,8 +102,12 @@ namespace pcit::panther{
 			) -> evo::Result<>;
 			[[nodiscard]] auto build_deleted_type_def(const AST::Node& stmt) -> evo::Result<>;
 			[[nodiscard]] auto build_interface_impl(const AST::Node& stmt) -> evo::Result<>;
-			[[nodiscard]] auto build_when_conditional(const AST::Node& stmt) -> evo::Result<>;
-			[[nodiscard]] auto build_when_switch(const AST::Node& stmt) -> evo::Result<>;
+			[[nodiscard]] auto build_when_conditional(
+				const AST::Node& stmt, NonTemplateDependentMode non_template_dependent_mode
+			) -> evo::Result<>;
+			[[nodiscard]] auto build_when_switch(
+				const AST::Node& stmt, NonTemplateDependentMode non_template_dependent_mode
+			) -> evo::Result<>;
 			[[nodiscard]] auto build_func_call(const AST::Node& stmt) -> evo::Result<>;
 
 			template<bool NEEDS_DEF>

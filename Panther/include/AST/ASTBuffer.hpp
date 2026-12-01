@@ -170,6 +170,7 @@ namespace pcit::panther::AST{
 			[[nodiscard]] auto createWhenConditional(
 				Token::ID keyword,
 				Node cond,
+				Node attributeBlock,
 				Node thenBlock,
 				std::optional<Node> elseBlock // either `Block` or `WhenConditional`
 			) -> Node;

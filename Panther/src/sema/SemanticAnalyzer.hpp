@@ -1134,6 +1134,16 @@ namespace pcit::panther{
 			) -> evo::Result<SwitchAttrs>;
 
 
+			struct WhenSwitchAttrs{
+				bool is_no_jump;
+				bool is_partial;
+			};
+			[[nodiscard]] auto analyze_when_switch_attrs(
+				const AST::AttributeBlock& attribute_block,
+				evo::ArrayProxy<Instruction::AttributeParams> attribute_params_info
+			) -> evo::Result<WhenSwitchAttrs>;
+
+
 
 			struct AsmAttrs{
 				bool is_side_effect;

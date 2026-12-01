@@ -956,6 +956,30 @@ namespace pcit::panther{
 			}
 
 		}else{
+			if(ident_name == " "){
+				const evo::Result<uint32_t> line_result = this->char_stream.get_line();
+				if(line_result.isError()){ this->error_line_too_big(); return evo::resultError; }
+
+				const evo::Result<uint32_t> collumn_result = this->char_stream.get_collumn();
+				if(collumn_result.isError()){ this->error_collumn_too_big(); return evo::resultError; }
+
+				const auto location = Source::Location(
+					this->source.getID(),
+					this->current_token_line_start, line_result.value(),
+					this->current_token_collumn_start, collumn_result.value() - 2
+				);
+
+
+				const evo::Result<Source::Location> current_location = this->get_current_location_token();
+				if(current_location.isError()){ return evo::resultError; }
+
+				if(ident_kind == Token::Kind::ATTRIBUTE){
+					this->emit_error("Attribute must have name", location);
+				}else{
+					this->emit_error("Intrinsic must have name", location);
+				}
+			}
+
 			this->create_token(ident_kind, ident_name);
 			return evo::Result<>();
 		}

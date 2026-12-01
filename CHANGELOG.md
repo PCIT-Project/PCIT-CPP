@@ -1,6 +1,16 @@
 # Change Log
 
 <!---------------------------------->
+<a name="v0.0.442.0"></a>
+## v0.0.442.0
+
+### Panther
+- Added attribute `#nonTemplateDependent` to `when` conditionals and `when` `switch`
+- Added symbols with `#nonTemplateDepended` being accessable without the parent struct accessor within the same scope as it was declared
+- Fixed `when` `switch` with `Bool` and `Bool32`
+
+
+<!---------------------------------->
 <a name="v0.0.441.3"></a>
 ## v0.0.441.3
 

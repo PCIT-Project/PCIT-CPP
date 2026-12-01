@@ -421,11 +421,14 @@ namespace pcit::panther::AST{
 	auto ASTBuffer::createWhenConditional(
 		Token::ID keyword,
 		Node cond,
+		Node attributeBlock,
 		Node thenBlock,
 		std::optional<Node> elseBlock // either `Block` or `WhenConditional`
 	) -> Node {
 		evo::debugAssert(this->is_locked == false, "Cannot create as buffer is locked");
-		const uint32_t node_index = this->internal->when_conditionals.emplace_back(keyword, cond, thenBlock, elseBlock);
+		const uint32_t node_index = this->internal->when_conditionals.emplace_back(
+			keyword, cond, attributeBlock, thenBlock, elseBlock
+		);
 		return Node(Kind::WHEN_CONDITIONAL, node_index);
 	}
 	auto ASTBuffer::getWhenConditional(const Node& node) const -> const WhenConditional& {

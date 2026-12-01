@@ -21,8 +21,11 @@ namespace pcit::panther{
 	using Instruction = SymbolProc::Instruction;
 	
 
-	auto SymbolProcBuilder::build(const AST::Node& stmt, NonTemplateDependentMode non_template_dependent_mode)
-	-> evo::Result<std::optional<SymbolProc::ID>> {
+	auto SymbolProcBuilder::build(
+		const AST::Node& stmt,
+		NonTemplateDependentMode non_template_dependent_mode,
+		NonTemplateDependentRequirement non_template_dependent_requirement
+	) -> evo::Result<SymbolProc::ID> {
 		const evo::Result<std::string_view> symbol_ident = this->get_symbol_ident(stmt);
 		if(symbol_ident.isError()){ return evo::resultError; }
 
@@ -76,10 +79,12 @@ namespace pcit::panther{
 				if(this->build_interface_impl(stmt).isError()){ return evo::resultError; }
 
 			break; case AST::Kind::WHEN_CONDITIONAL:
-				if(this->build_when_conditional(stmt).isError()){ return evo::resultError; }
+				if(this->build_when_conditional(stmt, non_template_dependent_mode).isError()){
+					return evo::resultError;
+				}
 
 			break; case AST::Kind::WHEN_SWITCH:
-				if(this->build_when_switch(stmt).isError()){ return evo::resultError; }
+				if(this->build_when_switch(stmt, non_template_dependent_mode).isError()){ return evo::resultError; }
 
 			break; case AST::Kind::FUNC_CALL:
 				if(this->build_func_call(stmt).isError()){ return evo::resultError; }
@@ -95,6 +100,15 @@ namespace pcit::panther{
 		symbol_proc.struct_instantiations.resize(current_symbol.num_struct_instantiations);
 
 		if(current_symbol.is_non_template_dependent == false){
+			if(non_template_dependent_requirement == NonTemplateDependentRequirement::MUST_HAVE){
+				this->emit_error(
+					"This symbol is required to have attribute `#nonTemplateDependent` "
+						"as its parent `when` scope has attribute `#nonTemplateDependent`",
+					stmt
+				);
+				return evo::resultError;
+			}
+
 			for(
 				auto iter = std::next(this->symbol_proc_infos.rbegin()); iter != this->symbol_proc_infos.rend(); ++iter
 			){
@@ -104,12 +118,21 @@ namespace pcit::panther{
 					break;
 				}
 			}
+		}else{
+			if(non_template_dependent_requirement == NonTemplateDependentRequirement::MUST_NOT_HAVE){
+				this->emit_error(
+					"This `when` conditonal cannot have attribute `#nonTemplateDependent` "
+						"as must match the rest of the chain",
+					stmt
+				);
+				return evo::resultError;
+			}
 		}
 
 
 		this->symbol_proc_infos.pop_back();
 
-		return std::optional<SymbolProc::ID>(symbol_proc_id);
+		return symbol_proc_id;
 	}
 
 
@@ -1565,11 +1588,11 @@ namespace pcit::panther{
 		if(interface_def.impls.empty() == false){
 			this->symbol_namespaces.emplace_back(nullptr);
 			for(const AST::Node& impl : interface_def.impls){
-				const evo::Result<std::optional<SymbolProc::ID>> impl_symbol_proc_id = this->build(impl);
+				const evo::Result<SymbolProc::ID> impl_symbol_proc_id = this->build(impl);
 				if(impl_symbol_proc_id.isError()){ return evo::resultError; }
 
 				SymbolProc& impl_symbol_proc =
-					this->context.symbol_proc_manager.getSymbolProc(*impl_symbol_proc_id.value());
+					this->context.symbol_proc_manager.getSymbolProc(impl_symbol_proc_id.value());
 
 				impl_symbol_proc.is_local_symbol = true;
 				if(impl_symbol_proc.isTemplateSubSymbol() == false){
@@ -1577,7 +1600,7 @@ namespace pcit::panther{
 				}
 
 				this->add_instruction(
-					this->context.symbol_proc_manager.createWaitOnSubSymbolProcDef(*impl_symbol_proc_id.value())
+					this->context.symbol_proc_manager.createWaitOnSubSymbolProcDef(impl_symbol_proc_id.value())
 				);
 			}
 			this->symbol_namespaces.pop_back();
@@ -1629,6 +1652,7 @@ namespace pcit::panther{
 
 
 		SymbolProcInfo* current_symbol = &this->get_current_symbol();
+		current_symbol->is_non_template_dependent = true;
 		
 		if(this->is_child_symbol() && this->symbol_scopes.back() != nullptr){
 			SymbolProcInfo& parent_symbol = this->get_parent_symbol();
@@ -1712,12 +1736,11 @@ namespace pcit::panther{
 
 		for(const AST::InterfaceImpl::Method& method : interface_impl.methods){
 			if(in_def || method.value.is<AST::Node>()){
-				const evo::Result<std::optional<SymbolProc::ID>> func_symbol_proc_id =
-					this->build(method.value.as<AST::Node>());
+				const evo::Result<SymbolProc::ID> func_symbol_proc_id = this->build(method.value.as<AST::Node>());
 				if(func_symbol_proc_id.isError()){ return evo::resultError; }
 
 				SymbolProc& func_symbol_proc =
-					this->context.symbol_proc_manager.getSymbolProc(*func_symbol_proc_id.value());
+					this->context.symbol_proc_manager.getSymbolProc(func_symbol_proc_id.value());
 
 
 				func_symbol_proc.is_local_symbol = true;
@@ -1728,7 +1751,7 @@ namespace pcit::panther{
 
 
 				this->add_instruction(
-					this->context.symbol_proc_manager.createInterfaceInDefImplMethod(*func_symbol_proc_id.value())
+					this->context.symbol_proc_manager.createInterfaceInDefImplMethod(func_symbol_proc_id.value())
 				);
 				
 			}else{
@@ -1762,17 +1785,44 @@ namespace pcit::panther{
 
 
 
-	auto SymbolProcBuilder::build_when_conditional(const AST::Node& stmt) -> evo::Result<> {
+	auto SymbolProcBuilder::build_when_conditional(
+		const AST::Node& stmt, NonTemplateDependentMode non_template_dependent_mode
+	) -> evo::Result<> {
 		const AST::ASTBuffer& ast_buffer = this->source.getASTBuffer();
 		const AST::WhenConditional& when_conditional = ast_buffer.getWhenConditional(stmt);
 
 		const evo::Result<SymbolProc::TermInfoID> cond_id = this->analyze_expr<true>(when_conditional.cond);
 		if(cond_id.isError()){ return evo::resultError; }
 
+
+		const AST::AttributeBlock& attribute_block =
+			this->source.getASTBuffer().getAttributeBlock(when_conditional.attributeBlock);
+		evo::Result<evo::SmallVector<Instruction::AttributeParams>> attribute_params_info =
+			this->analyze_attributes(attribute_block);
+		if(attribute_params_info.isError()){ return evo::resultError; }
+
+		{
+			const evo::Result<ShouldSkipSymbol> attrib_ntd_res = this->analyze_attribute_non_template_depeneded(
+				attribute_block, non_template_dependent_mode
+			);
+			if(attrib_ntd_res.isError()){ return evo::resultError; }
+			if(attrib_ntd_res.value()){ return evo::Result<>(); }
+		}
+
+
+		const bool current_symbol_is_non_template_dependent = this->get_current_symbol().is_non_template_dependent;
+
+
 		auto then_symbol_scope = SymbolScope();
 		this->symbol_scopes.emplace_back(&then_symbol_scope);
 		for(const AST::Node& then_stmt : ast_buffer.getBlock(when_conditional.thenBlock).statements){
-			if(this->build(then_stmt).isError()){ return evo::resultError; }
+			if(this->build(
+				then_stmt,
+				non_template_dependent_mode,
+				current_symbol_is_non_template_dependent
+					? NonTemplateDependentRequirement::MUST_HAVE
+					: NonTemplateDependentRequirement::EITHER
+			).isError()){ return evo::resultError; }
 		}
 		this->symbol_scopes.pop_back();
 
@@ -1781,10 +1831,22 @@ namespace pcit::panther{
 			this->symbol_scopes.emplace_back(&else_symbol_scope);
 			if(when_conditional.elseBlock->kind() == AST::Kind::BLOCK){
 				for(const AST::Node& else_stmt : ast_buffer.getBlock(*when_conditional.elseBlock).statements){
-					if(this->build(else_stmt).isError()){ return evo::resultError; }
+					if(this->build(
+						else_stmt,
+						non_template_dependent_mode,
+						current_symbol_is_non_template_dependent
+							? NonTemplateDependentRequirement::MUST_HAVE
+							: NonTemplateDependentRequirement::EITHER
+					).isError()){ return evo::resultError; }
 				}
 			}else{
-				if(this->build(*when_conditional.elseBlock).isError()){ return evo::resultError; }
+				if(this->build(
+					*when_conditional.elseBlock,
+					non_template_dependent_mode,
+					current_symbol_is_non_template_dependent
+						? NonTemplateDependentRequirement::MUST_HAVE
+						: NonTemplateDependentRequirement::MUST_NOT_HAVE
+				).isError()){ return evo::resultError; }
 			}
 			this->symbol_scopes.pop_back();
 		}
@@ -1817,7 +1879,9 @@ namespace pcit::panther{
 	}
 
 
-	auto SymbolProcBuilder::build_when_switch(const AST::Node& stmt) -> evo::Result<> {
+	auto SymbolProcBuilder::build_when_switch(
+		const AST::Node& stmt, NonTemplateDependentMode non_template_dependent_mode
+	) -> evo::Result<> {
 		const AST::WhenSwitch& when_switch = this->source.getASTBuffer().getWhenSwitch(stmt);
 
 		const evo::Result<SymbolProc::TermInfoID> cond = this->analyze_expr<true>(when_switch.cond);
@@ -1828,6 +1892,14 @@ namespace pcit::panther{
 		evo::Result<evo::SmallVector<Instruction::AttributeParams>> attribute_params_info =
 			this->analyze_attributes(attribute_block);
 		if(attribute_params_info.isError()){ return evo::resultError; }
+
+		{
+			const evo::Result<ShouldSkipSymbol> attrib_ntd_res = this->analyze_attribute_non_template_depeneded(
+				attribute_block, non_template_dependent_mode
+			);
+			if(attrib_ntd_res.isError()){ return evo::resultError; }
+			if(attrib_ntd_res.value()){ return evo::Result<>(); }
+		}
 
 
 		auto cases = evo::SmallVector<Instruction::WhenSwitch::Case>();
@@ -1845,7 +1917,13 @@ namespace pcit::panther{
 
 			this->symbol_scopes.emplace_back(&symbol_proc_case.symbol_scope);
 			for(const AST::Node& block_stmt : this->source.getASTBuffer().getBlock(when_switch_case.block).statements){
-				if(this->build(block_stmt).isError()){ return evo::resultError; }
+				if(this->build(
+					block_stmt,
+					non_template_dependent_mode,
+					this->get_current_symbol().is_non_template_dependent
+						? NonTemplateDependentRequirement::MUST_HAVE
+						: NonTemplateDependentRequirement::EITHER
+				).isError()){ return evo::resultError; }
 			}
 			this->symbol_scopes.pop_back();
 		}
@@ -2538,10 +2616,10 @@ namespace pcit::panther{
 	auto SymbolProcBuilder::analyze_local_func(const AST::Node& stmt) -> evo::Result<> {
 		evo::debugAssert(stmt.kind() == AST::Kind::FUNC_DEF, "Not a func decl");
 
-		const evo::Result<std::optional<SymbolProc::ID>> func_symbol_proc_id = this->build(stmt);
+		const evo::Result<SymbolProc::ID> func_symbol_proc_id = this->build(stmt);
 		if(func_symbol_proc_id.isError()){ return evo::resultError; }
 
-		SymbolProc& func_symbol_proc = this->context.symbol_proc_manager.getSymbolProc(*func_symbol_proc_id.value());
+		SymbolProc& func_symbol_proc = this->context.symbol_proc_manager.getSymbolProc(func_symbol_proc_id.value());
 
 		func_symbol_proc.is_local_symbol = true;
 		if(func_symbol_proc.isTemplateSubSymbol() == false){
@@ -2549,7 +2627,7 @@ namespace pcit::panther{
 		}
 
 		this->add_instruction(
-			this->context.symbol_proc_manager.createWaitOnSubSymbolProcDef(*func_symbol_proc_id.value())
+			this->context.symbol_proc_manager.createWaitOnSubSymbolProcDef(func_symbol_proc_id.value())
 		);
 		return evo::Result<>();
 	}
@@ -2597,10 +2675,10 @@ namespace pcit::panther{
 	auto SymbolProcBuilder::analyze_local_struct(const AST::Node& stmt) -> evo::Result<> {
 		evo::debugAssert(stmt.kind() == AST::Kind::STRUCT_DEF, "Not a struct decl");
 
-		const evo::Result<std::optional<SymbolProc::ID>> func_symbol_proc_id = this->build(stmt);
+		const evo::Result<SymbolProc::ID> func_symbol_proc_id = this->build(stmt);
 		if(func_symbol_proc_id.isError()){ return evo::resultError; }
 
-		SymbolProc& func_symbol_proc = this->context.symbol_proc_manager.getSymbolProc(*func_symbol_proc_id.value());
+		SymbolProc& func_symbol_proc = this->context.symbol_proc_manager.getSymbolProc(func_symbol_proc_id.value());
 
 		func_symbol_proc.is_local_symbol = true;
 		if(func_symbol_proc.isTemplateSubSymbol() == false){
@@ -2608,7 +2686,7 @@ namespace pcit::panther{
 		}
 
 		this->add_instruction(
-			this->context.symbol_proc_manager.createWaitOnSubSymbolProcDef(*func_symbol_proc_id.value())
+			this->context.symbol_proc_manager.createWaitOnSubSymbolProcDef(func_symbol_proc_id.value())
 		);
 		return evo::Result<>();
 	}
@@ -2617,10 +2695,10 @@ namespace pcit::panther{
 	auto SymbolProcBuilder::analyze_local_union(const AST::Node& stmt) -> evo::Result<> {
 		evo::debugAssert(stmt.kind() == AST::Kind::UNION_DEF, "Not a union decl");
 
-		const evo::Result<std::optional<SymbolProc::ID>> union_symbol_proc_id = this->build(stmt);
+		const evo::Result<SymbolProc::ID> union_symbol_proc_id = this->build(stmt);
 		if(union_symbol_proc_id.isError()){ return evo::resultError; }
 
-		SymbolProc& union_symbol_proc = this->context.symbol_proc_manager.getSymbolProc(*union_symbol_proc_id.value());
+		SymbolProc& union_symbol_proc = this->context.symbol_proc_manager.getSymbolProc(union_symbol_proc_id.value());
 
 		union_symbol_proc.is_local_symbol = true;
 		if(union_symbol_proc.isTemplateSubSymbol() == false){
@@ -2628,7 +2706,7 @@ namespace pcit::panther{
 		}
 
 		this->add_instruction(
-			this->context.symbol_proc_manager.createWaitOnSubSymbolProcDef(*union_symbol_proc_id.value())
+			this->context.symbol_proc_manager.createWaitOnSubSymbolProcDef(union_symbol_proc_id.value())
 		);
 		return evo::Result<>();
 	}
@@ -2636,10 +2714,10 @@ namespace pcit::panther{
 	auto SymbolProcBuilder::analyze_local_enum(const AST::Node& stmt) -> evo::Result<> {
 		evo::debugAssert(stmt.kind() == AST::Kind::ENUM_DEF, "Not a enum decl");
 
-		const evo::Result<std::optional<SymbolProc::ID>> enum_symbol_proc_id = this->build(stmt);
+		const evo::Result<SymbolProc::ID> enum_symbol_proc_id = this->build(stmt);
 		if(enum_symbol_proc_id.isError()){ return evo::resultError; }
 
-		SymbolProc& enum_symbol_proc = this->context.symbol_proc_manager.getSymbolProc(*enum_symbol_proc_id.value());
+		SymbolProc& enum_symbol_proc = this->context.symbol_proc_manager.getSymbolProc(enum_symbol_proc_id.value());
 
 		enum_symbol_proc.is_local_symbol = true;
 		if(enum_symbol_proc.isTemplateSubSymbol() == false){
@@ -2647,7 +2725,7 @@ namespace pcit::panther{
 		}
 
 		this->add_instruction(
-			this->context.symbol_proc_manager.createWaitOnSubSymbolProcDef(*enum_symbol_proc_id.value())
+			this->context.symbol_proc_manager.createWaitOnSubSymbolProcDef(enum_symbol_proc_id.value())
 		);
 		return evo::Result<>();
 	}
@@ -2656,11 +2734,11 @@ namespace pcit::panther{
 	auto SymbolProcBuilder::analyze_local_interface(const AST::Node& stmt) -> evo::Result<> {
 		evo::debugAssert(stmt.kind() == AST::Kind::INTERFACE_DEF, "Not an interface decl");
 
-		const evo::Result<std::optional<SymbolProc::ID>> interface_symbol_proc_id = this->build(stmt);
+		const evo::Result<SymbolProc::ID> interface_symbol_proc_id = this->build(stmt);
 		if(interface_symbol_proc_id.isError()){ return evo::resultError; }
 
 		SymbolProc& interface_symbol_proc =
-			this->context.symbol_proc_manager.getSymbolProc(*interface_symbol_proc_id.value());
+			this->context.symbol_proc_manager.getSymbolProc(interface_symbol_proc_id.value());
 
 		interface_symbol_proc.is_local_symbol = true;
 		if(interface_symbol_proc.isTemplateSubSymbol() == false){
@@ -2668,7 +2746,7 @@ namespace pcit::panther{
 		}
 
 		this->add_instruction(
-			this->context.symbol_proc_manager.createWaitOnSubSymbolProcDef(*interface_symbol_proc_id.value())
+			this->context.symbol_proc_manager.createWaitOnSubSymbolProcDef(interface_symbol_proc_id.value())
 		);
 		return evo::Result<>();
 	}
@@ -2677,11 +2755,11 @@ namespace pcit::panther{
 	auto SymbolProcBuilder::analyze_local_deleted_type(const AST::Node& stmt) -> evo::Result<> {
 		evo::debugAssert(stmt.kind() == AST::Kind::DELETED_TYPE_DEF, "Not an deleted type decl");
 
-		const evo::Result<std::optional<SymbolProc::ID>> interface_symbol_proc_id = this->build(stmt);
+		const evo::Result<SymbolProc::ID> interface_symbol_proc_id = this->build(stmt);
 		if(interface_symbol_proc_id.isError()){ return evo::resultError; }
 
 		SymbolProc& interface_symbol_proc =
-			this->context.symbol_proc_manager.getSymbolProc(*interface_symbol_proc_id.value());
+			this->context.symbol_proc_manager.getSymbolProc(interface_symbol_proc_id.value());
 
 		interface_symbol_proc.is_local_symbol = true;
 		if(interface_symbol_proc.isTemplateSubSymbol() == false){
@@ -2689,7 +2767,7 @@ namespace pcit::panther{
 		}
 
 		this->add_instruction(
-			this->context.symbol_proc_manager.createWaitOnSubSymbolProcDef(*interface_symbol_proc_id.value())
+			this->context.symbol_proc_manager.createWaitOnSubSymbolProcDef(interface_symbol_proc_id.value())
 		);
 		return evo::Result<>();
 	}
@@ -5697,11 +5775,34 @@ namespace pcit::panther{
 						return evo::resultError;
 					}
 
-					const SymbolProc& parent_symbol_proc = this->get_parent_symbol().symbol_proc;
-					if(
-						parent_symbol_proc.extra_info.is<SymbolProc::StructInfo>() == false
-						|| parent_symbol_proc.extra_info.as<SymbolProc::StructInfo>().instantiation == nullptr
-					){
+					bool found_valid_scope = false;
+					for(ptrdiff_t i = this->symbol_proc_infos.size() - 2; i >= 0; i-=1){
+						const SymbolProcInfo& symbol_proc_info = this->symbol_proc_infos[i];
+
+						if(
+							symbol_proc_info.symbol_proc.getASTNode().kind() == AST::Kind::WHEN_CONDITIONAL
+							|| symbol_proc_info.symbol_proc.getASTNode().kind() == AST::Kind::WHEN_SWITCH
+						){
+							if(symbol_proc_info.is_non_template_dependent){
+								found_valid_scope = true;
+								break;
+							}else{
+								continue;
+							}
+
+						}else{
+							if(symbol_proc_info.symbol_proc.getASTNode().kind() != AST::Kind::STRUCT_DEF){ break; }
+
+							const AST::StructDef& parent_struct = this->source.getASTBuffer().getStructDef(
+								symbol_proc_info.symbol_proc.getASTNode()
+							);
+							found_valid_scope = parent_struct.templatePack.has_value();
+
+							break;
+						}
+					}
+
+					if(found_valid_scope == false){
 						this->emit_error("Invalid scope for attribute `#nonTemplateDependent`", attribute.attribute);
 						return evo::resultError;
 					}
