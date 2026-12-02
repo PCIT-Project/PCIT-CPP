@@ -862,7 +862,7 @@ namespace pcit::panther{
 				case Token::Kind::KEYWORD_FUNC: {
 					const Result method = this->parse_func_def<false>();
 					if(this->check_result(
-						method, "interface method definition, impl, or end of interface definition"
+						method, "interface method definition, impl, when, or end of interface definition"
 					).isError()){
 						return Result::Code::ERROR;
 					}
@@ -874,7 +874,7 @@ namespace pcit::panther{
 					const Result impl_res = this->parse_interface_impl<false>();
 
 					if(this->check_result(
-						impl_res, "interface method definition, impl, or end of interface definition"
+						impl_res, "interface method definition, impl, when, or end of interface definition"
 					).isError()){
 						return Result::Code::ERROR;
 					}
@@ -882,9 +882,21 @@ namespace pcit::panther{
 					impls.emplace_back(impl_res.value());
 				} break;
 
+				case Token::Kind::KEYWORD_WHEN: {
+					const Result when_res = this->parse_conditional<true>();
+
+					if(this->check_result(
+						when_res, "interface method definition, impl, when, or end of interface definition"
+					).isError()){
+						return Result::Code::ERROR;
+					}
+
+					impls.emplace_back(when_res.value());
+				} break;
+
 				default: {
 					this->expected_but_got(
-						"interface method definition, impl, or end of interface definition", this->reader.peek()
+						"interface method definition, impl, when, or end of interface definition", this->reader.peek()
 					);
 					return Result::Code::ERROR;
 				} break;

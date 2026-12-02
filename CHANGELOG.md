@@ -1,6 +1,14 @@
 # Change Log
 
 <!---------------------------------->
+<a name="v0.0.443.0"></a>
+## v0.0.443.0
+
+### Panther
+- Added `when` conditional and `when` `switch` within an interface definition
+
+
+<!---------------------------------->
 <a name="v0.0.442.2"></a>
 ## v0.0.442.2
 

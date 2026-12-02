@@ -1693,7 +1693,20 @@ namespace pcit::panther{
 		bool in_def = false;
 
 		if(this->is_child_symbol()){
-			in_def = this->get_parent_symbol().symbol_proc.ast_node.kind() == AST::Kind::INTERFACE_DEF;
+			for(ptrdiff_t i = this->symbol_proc_infos.size() - 2; i >= 0; i-=1){
+				const SymbolProcInfo& symbol_proc_info = this->symbol_proc_infos[i];
+
+				if(
+					symbol_proc_info.symbol_proc.getASTNode().kind() == AST::Kind::WHEN_CONDITIONAL
+					|| symbol_proc_info.symbol_proc.getASTNode().kind() == AST::Kind::WHEN_SWITCH
+				){
+					continue;
+
+				}else{
+					in_def = symbol_proc_info.symbol_proc.ast_node.kind() == AST::Kind::INTERFACE_DEF;
+					break;
+				}
+			}
 
 		}else{
 			const SymbolProc& current_symbol_proc = this->get_current_symbol().symbol_proc;
