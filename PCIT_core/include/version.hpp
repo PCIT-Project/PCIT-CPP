@@ -24,7 +24,7 @@ namespace pcit::core{
 	constexpr auto VERSION = Version{
 		.major   = 0,
 		.release = 0,
-		.minor   = 443,
+		.minor   = 444,
 		.patch   = 0,
 	};
 
