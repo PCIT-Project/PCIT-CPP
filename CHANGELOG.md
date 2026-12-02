@@ -1,6 +1,14 @@
 # Change Log
 
 <!---------------------------------->
+<a name="v0.0.442.2"></a>
+## v0.0.442.2
+
+### Panther
+- Fixed missing check that a parameter is accessable in that scope
+
+
+<!---------------------------------->
 <a name="v0.0.442.1"></a>
 ## v0.0.442.1
 

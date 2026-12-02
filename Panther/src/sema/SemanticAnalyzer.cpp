@@ -31040,7 +31040,7 @@ namespace pcit::panther{
 			}else if constexpr(std::is_same<IdentIDType, sema::Var::ID>()){
 				const sema::Var& sema_var = this->context.getSemaBuffer().getVar(ident_id);
 				
-				if(!variables_in_scope && sema_var.kind != AST::VarDef::Kind::DEF){
+				if(variables_in_scope == false && sema_var.kind != AST::VarDef::Kind::DEF){
 					this->emit_error(
 						std::format("Variable \"{}\" is not accessable in this scope", ident_str),
 						ident,
@@ -31295,6 +31295,17 @@ namespace pcit::panther{
 				evo::debugFatalBreak("Unknown or unsupported AST::VarDef::Kind");
 
 			}else if constexpr(std::is_same<IdentIDType, sema::Param::ID>()){
+				if(variables_in_scope == false){
+					this->emit_error(
+						std::format("Variable \"{}\" is not accessable in this scope", ident_str),
+						ident,
+						Diagnostic::Info(
+							"Local variables, parameters, and members cannot be accessed inside a sub-object scope"
+						)
+					);
+					return ReturnType(evo::Unexpected(AnalyzeExprIdentInScopeLevelError::ERROR_EMITTED));
+				}
+
 				const sema::Func& current_func = this->get_current_func();
 
 				if(current_func.attributes.isNaked){
