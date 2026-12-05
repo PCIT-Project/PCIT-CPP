@@ -1176,8 +1176,10 @@ namespace pcit::panther::sema{
 	///////////////////////////////////
 	// default init
 
-	auto SemaBuffer::createDefaultNew(TypeInfo::ID targetTypeID, bool isInitialization) -> DefaultNew::ID {
-		return this->internal->default_news.emplace_back(targetTypeID, isInitialization);
+	auto SemaBuffer::createDefaultNew(
+		TypeInfo::ID targetTypeID, bool isInitialization, sema::Location location, bool isForInParam
+	) -> DefaultNew::ID {
+		return this->internal->default_news.emplace_back(targetTypeID, location, isInitialization, isForInParam);
 	}
 
 	auto SemaBuffer::getDefaultNew(DefaultNew::ID id) const -> const DefaultNew& {

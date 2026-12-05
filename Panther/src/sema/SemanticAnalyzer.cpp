@@ -2166,7 +2166,11 @@ namespace pcit::panther{
 						created_default_init_new.value.as<sema::Func::DefValue>().stmtBlock.emplace_back(
 							this->context.sema_buffer.createAssign(
 								member_var_expr,
-								sema::Expr(this->context.sema_buffer.createDefaultNew(member_var.typeID, true)),
+								sema::Expr(
+									this->context.sema_buffer.createDefaultNew(
+										member_var.typeID, true, sema::Location(0, 0)
+									)
+								),
 								sema::Location(0, 0)
 							)
 						);
@@ -2176,7 +2180,11 @@ namespace pcit::panther{
 					created_default_init_new.value.as<sema::Func::DefValue>().stmtBlock.emplace_back(
 						this->context.sema_buffer.createAssign(
 							member_var_expr,
-							sema::Expr(this->context.sema_buffer.createDefaultNew(member_var.typeID, true)),
+							sema::Expr(
+								this->context.sema_buffer.createDefaultNew(
+									member_var.typeID, true, sema::Location(0, 0)
+								)
+							),
 							sema::Location(0, 0)
 						)
 					);
@@ -10504,7 +10512,9 @@ namespace pcit::panther{
 							lhs.getExpr(),
 							sema::Expr(
 								this->context.sema_buffer.createDefaultNew(
-									target_type_id.asTypeID(), lhs.isUninitialized()
+									target_type_id.asTypeID(),
+									lhs.isUninitialized(),
+									this->get_sema_location(instr.infix)
 								)
 							),
 							this->get_sema_location(instr.infix)
@@ -10535,7 +10545,9 @@ namespace pcit::panther{
 								lhs.getExpr(),
 								sema::Expr(
 									this->context.sema_buffer.createDefaultNew(
-										target_type_id.asTypeID(), lhs.isUninitialized()
+										target_type_id.asTypeID(),
+										lhs.isUninitialized(),
+										this->get_sema_location(instr.infix)
 									)
 								),
 								this->get_sema_location(instr.infix)
@@ -10619,7 +10631,11 @@ namespace pcit::panther{
 					this->get_current_scope_level().stmtBlock().emplace_back(
 						this->context.sema_buffer.createAssign(
 							lhs.getExpr(),
-							sema::Expr(this->context.sema_buffer.createDefaultNew(decayed_target_type_id, false)),
+							sema::Expr(
+								this->context.sema_buffer.createDefaultNew(
+									decayed_target_type_id, false, this->get_sema_location(instr.infix)
+								)
+							),
 							this->get_sema_location(instr.infix)
 						)
 					);
@@ -10695,7 +10711,11 @@ namespace pcit::panther{
 				this->get_current_scope_level().stmtBlock().emplace_back(
 					this->context.sema_buffer.createAssign(
 						lhs.getExpr(),
-						sema::Expr(this->context.sema_buffer.createDefaultNew(decayed_target_type_id, false)),
+						sema::Expr(
+							this->context.sema_buffer.createDefaultNew(
+								decayed_target_type_id, false, this->get_sema_location(instr.infix)
+							)
+						),
 						this->get_sema_location(instr.infix)
 					)
 				);
@@ -10710,7 +10730,11 @@ namespace pcit::panther{
 					this->get_current_scope_level().stmtBlock().emplace_back(
 						this->context.sema_buffer.createAssign(
 							lhs.getExpr(),
-							sema::Expr(this->context.sema_buffer.createDefaultNew(decayed_target_type_id, false)),
+							sema::Expr(
+								this->context.sema_buffer.createDefaultNew(
+									decayed_target_type_id, false, this->get_sema_location(instr.infix)
+								)
+							),
 							this->get_sema_location(instr.infix)
 						)
 					);
@@ -10844,7 +10868,24 @@ namespace pcit::panther{
 								).isError()){
 									return Result::ERROR;
 								}
+
+							}else{
+								this->get_current_scope_level().stmtBlock().emplace_back(
+									this->context.sema_buffer.createAssign(
+										lhs.getExpr(),
+										sema::Expr(
+											this->context.sema_buffer.createDefaultNew(
+												decayed_target_type_id,
+												false,
+												this->get_sema_location(instr.infix),
+												false
+											)
+										),
+										this->get_sema_location(instr.infix)
+									)
+								);
 							}
+
 							return Result::SUCCESS;
 
 						}else{
@@ -11109,7 +11150,11 @@ namespace pcit::panther{
 				this->get_current_scope_level().stmtBlock().emplace_back(
 					this->context.sema_buffer.createAssign(
 						lhs.getExpr(),
-						sema::Expr(this->context.sema_buffer.createDefaultNew(decayed_target_type_id, false)),
+						sema::Expr(
+							this->context.sema_buffer.createDefaultNew(
+								decayed_target_type_id, false, this->get_sema_location(instr.infix)
+							)
+						),
 						this->get_sema_location(instr.infix)
 					)
 				);
@@ -11141,7 +11186,11 @@ namespace pcit::panther{
 				this->get_current_scope_level().stmtBlock().emplace_back(
 					this->context.sema_buffer.createAssign(
 						lhs.getExpr(),
-						sema::Expr(this->context.sema_buffer.createDefaultNew(decayed_target_type_id, false)),
+						sema::Expr(
+							this->context.sema_buffer.createDefaultNew(
+								decayed_target_type_id, false, this->get_sema_location(instr.infix)
+							)
+						),
 						this->get_sema_location(instr.infix)
 					)
 				);
@@ -18557,7 +18606,11 @@ namespace pcit::panther{
 							true,
 							TermInfo::ValueState::NOT_APPLICABLE,
 							target_type_id.asTypeID(),
-							sema::Expr(this->context.sema_buffer.createDefaultNew(target_type_id.asTypeID(), true))
+							sema::Expr(
+								this->context.sema_buffer.createDefaultNew(
+									target_type_id.asTypeID(), true, this->get_sema_location(instr.ast_new)
+								)
+							)
 						);
 						return Result::SUCCESS;
 
@@ -18580,7 +18633,11 @@ namespace pcit::panther{
 								true,
 								TermInfo::ValueState::NOT_APPLICABLE,
 								target_type_id.asTypeID(),
-								sema::Expr(this->context.sema_buffer.createDefaultNew(target_type_id.asTypeID(), true))
+								sema::Expr(
+									this->context.sema_buffer.createDefaultNew(
+										target_type_id.asTypeID(), true, this->get_sema_location(instr.ast_new)
+									)
+								)
 							);
 
 						}else{
@@ -18668,7 +18725,11 @@ namespace pcit::panther{
 							true,
 							TermInfo::ValueState::NOT_APPLICABLE,
 							target_type_id.asTypeID(),
-							sema::Expr(this->context.sema_buffer.createDefaultNew(target_type_id.asTypeID(), true))
+							sema::Expr(
+								this->context.sema_buffer.createDefaultNew(
+									target_type_id.asTypeID(), true, this->get_sema_location(instr.ast_new)
+								)
+							)
 						);
 						return Result::SUCCESS;
 						
@@ -18751,7 +18812,11 @@ namespace pcit::panther{
 						true,
 						TermInfo::ValueState::NOT_APPLICABLE,
 						target_type_id.asTypeID(),
-						sema::Expr(this->context.sema_buffer.createDefaultNew(target_type_id.asTypeID(), true))
+						sema::Expr(
+							this->context.sema_buffer.createDefaultNew(
+								target_type_id.asTypeID(), true, this->get_sema_location(instr.ast_new)
+							)
+						)
 					);
 
 
@@ -18872,7 +18937,11 @@ namespace pcit::panther{
 							true,
 							TermInfo::ValueState::NOT_APPLICABLE,
 							target_type_id.asTypeID(),
-							sema::Expr(this->context.sema_buffer.createDefaultNew(target_type_id.asTypeID(), true))
+							sema::Expr(
+								this->context.sema_buffer.createDefaultNew(
+									target_type_id.asTypeID(), true, this->get_sema_location(instr.ast_new)
+								)
+							)
 						);
 						return Result::SUCCESS;
 					}
@@ -19004,7 +19073,9 @@ namespace pcit::panther{
 							TermInfo::ValueState::NOT_APPLICABLE,
 							target_type_id.asTypeID(),
 							sema::Expr(
-								this->context.sema_buffer.createDefaultNew(target_type_id.asTypeID(), true)
+								this->context.sema_buffer.createDefaultNew(
+									target_type_id.asTypeID(), true, this->get_sema_location(instr.ast_new)
+								)
 							)
 						);
 						return Result::SUCCESS;
@@ -19369,7 +19440,11 @@ namespace pcit::panther{
 						true,
 						TermInfo::ValueState::NOT_APPLICABLE,
 						target_type_id.asTypeID(),
-						sema::Expr(this->context.sema_buffer.createDefaultNew(target_type_id.asTypeID(), true))
+						sema::Expr(
+							this->context.sema_buffer.createDefaultNew(
+								target_type_id.asTypeID(), true, this->get_sema_location(instr.ast_new)
+							)
+						)
 					);
 
 
@@ -19590,21 +19665,26 @@ namespace pcit::panther{
 	}
 
 
-	auto SemanticAnalyzer::instr_comptime_default_new_run_impl(TypeInfo::ID type_id, const AST::Node ast_new_node)
-	-> evo::Expected<sema::Expr, Result> {
+	auto SemanticAnalyzer::instr_comptime_default_new_run_impl(
+		TypeInfo::ID type_id, const AST::Node ast_new_node
+	) -> evo::Expected<sema::Expr, Result> {
 		const TypeInfo& type_info = this->context.getTypeManager().getTypeInfo(
 			this->context.type_manager.decayType<true, true>(type_id)
 		);
 
 		if(type_info.qualifiers().empty() == false){
-			return sema::Expr(this->context.sema_buffer.createDefaultNew(type_id, true));
+			return sema::Expr(
+				this->context.sema_buffer.createDefaultNew(type_id, true, this->get_sema_location(ast_new_node))
+			);
 		}
 
 		switch(type_info.baseTypeID().kind()){
 			case BaseType::Kind::DUMMY: evo::debugFatalBreak("Invalid base type");
 
 			case BaseType::Kind::PRIMITIVE: {
-				return sema::Expr(this->context.sema_buffer.createDefaultNew(type_id, true));
+				return sema::Expr(
+					this->context.sema_buffer.createDefaultNew(type_id, true, this->get_sema_location(ast_new_node))
+				);
 			} break;
 
 			case BaseType::Kind::ARRAY: {
@@ -19647,12 +19727,16 @@ namespace pcit::panther{
 			} break;
 
 			case BaseType::Kind::ARRAY_REF: {
-				return sema::Expr(this->context.sema_buffer.createDefaultNew(type_id, true));
+				return sema::Expr(
+					this->context.sema_buffer.createDefaultNew(type_id, true, this->get_sema_location(ast_new_node))
+				);
 			} break;
 
 			case BaseType::Kind::STRUCT: {
 				if(this->context.getTypeManager().isTriviallyDefaultInitializable(type_id)){
-					return sema::Expr(this->context.sema_buffer.createDefaultNew(type_id, true));
+					return sema::Expr(
+						this->context.sema_buffer.createDefaultNew(type_id, true, this->get_sema_location(ast_new_node))
+					);
 				}
 
 				const BaseType::Struct& struct_type =
@@ -22440,7 +22524,11 @@ namespace pcit::panther{
 						true,
 						TermInfo::ValueState::NOT_APPLICABLE,
 						target_type.asTypeID(),
-						sema::Expr(this->context.sema_buffer.createDefaultNew(target_type.asTypeID(), true))
+						sema::Expr(
+							this->context.sema_buffer.createDefaultNew(
+								target_type.asTypeID(), true, this->get_sema_location(instr.infix)
+							)
+						)
 					);
 					return Result::SUCCESS;
 				}
@@ -33901,12 +33989,15 @@ namespace pcit::panther{
 
 			EVO_DEFER([&](){ i += 1; });
 
+
+			const BaseType::Function::Param& param = selected_func.func_type.params[i];
+
 			// implicitly convert all the required args
 
 			TypeCheckInfo type_check_info = [&]() -> TypeCheckInfo {
 				if(is_comptime){
 					return this->type_check<true, false, true>(
-						this->context.type_manager.decayType<false, false>(selected_func.func_type.params[i].typeID),
+						this->context.type_manager.decayType<false, false>(param.typeID),
 						term_info,
 						"",
 						this->get_location(call_node)
@@ -33914,7 +34005,7 @@ namespace pcit::panther{
 
 				}else{
 					return this->type_check<true, false, false>(
-						this->context.type_manager.decayType<false, false>(selected_func.func_type.params[i].typeID),
+						this->context.type_manager.decayType<false, false>(param.typeID),
 						term_info,
 						"",
 						this->get_location(call_node)
@@ -33924,6 +34015,12 @@ namespace pcit::panther{
 
 			if(type_check_info.ok == false){
 				return evo::Unexpected(type_check_info.extractSpecialResultForReturning());
+			}
+
+			if(param.kind == BaseType::Function::Param::Kind::IN){
+				if(term_info.getExpr().kind() == sema::Expr::Kind::DEFAULT_NEW){
+					this->context.sema_buffer.getDefaultNew(term_info.getExpr().defaultNewID()).isForInParam = true;
+				}
 			}
 		}
 
@@ -36829,7 +36926,11 @@ namespace pcit::panther{
 						return evo::resultError;
 					}
 
-					return sema::Expr(this->context.sema_buffer.createDefaultNew(target_type_id, true));
+					return sema::Expr(
+						this->context.sema_buffer.createDefaultNew(
+							target_type_id, true, this->get_sema_location(location)
+						)
+					);
 
 				}else{
 					return sema::Expr(this->context.sema_buffer.createNull(Token::ID::dummy()));
@@ -36970,7 +37071,9 @@ namespace pcit::panther{
 				);
 
 			}else{
-				return sema::Expr(this->context.sema_buffer.createDefaultNew(target_type_id, true));
+				return sema::Expr(
+					this->context.sema_buffer.createDefaultNew(target_type_id, true, this->get_sema_location(location))
+				);
 			}
 		}
 
@@ -42401,7 +42504,9 @@ namespace pcit::panther{
 
 				if constexpr(MAY_DO_IMPLICIT_CONVERSION){
 					got_expr.getExpr() = sema::Expr(
-						this->context.sema_buffer.createDefaultNew(expected_type_id, is_initialization)
+						this->context.sema_buffer.createDefaultNew(
+							expected_type_id, is_initialization, this->get_sema_location(location)
+						)
 					);
 				}
 

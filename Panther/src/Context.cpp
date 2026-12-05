@@ -4637,7 +4637,9 @@ namespace pcit::panther{
 					);
 
 				}else{
-					return sema::Expr(this->sema_buffer.createDefaultNew(config_windows_subsystem_type_id, true));
+					return sema::Expr(
+						this->sema_buffer.createDefaultNew(config_windows_subsystem_type_id, true, sema::Location(0, 0))
+					);
 				}
 			}();
 

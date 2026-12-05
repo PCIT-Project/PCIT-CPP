@@ -350,7 +350,9 @@ namespace pcit::panther::sema{
 		using ID = DefaultNewID;
 
 		TypeInfo::ID targetTypeID;
+		Location location;
 		bool isInitialization;
+		bool isForInParam;
 	};
 
 

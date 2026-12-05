@@ -2938,6 +2938,10 @@ namespace pcit::panther{
 				}
 
 				if(block_scope.block.isTerminated() == false){
+					const Location location =
+						this->get_location(Diagnostic::Location::get(block_scope.closeBrace, *this->current_source));
+					const auto ssl = this->create_scoped_source_location(location.line_number, location.collumn_number);
+
 					this->output_defers_for_scope_level<DeferTarget::SCOPE_END>(this->scope_levels.back());
 				}
 
@@ -3057,6 +3061,12 @@ namespace pcit::panther{
 						this->lower_stmt(block_stmt);
 					}
 					if(then_terminated == false){
+						const Location location = this->get_location(
+							Diagnostic::Location::get(conditional_stmt.ifToken, *this->current_source)
+						);
+						const auto ssl =
+							this->create_scoped_source_location(location.line_number, location.collumn_number);
+
 						this->output_defers_for_scope_level<DeferTarget::SCOPE_END>(this->scope_levels.back());
 					}
 					this->pop_scope_level();
@@ -3090,6 +3100,12 @@ namespace pcit::panther{
 						this->lower_stmt(block_stmt);
 					}
 					if(else_terminated == false){
+						const Location location = this->get_location(
+							Diagnostic::Location::get(*conditional_stmt.elseToken, *this->current_source)
+						);
+						const auto ssl =
+							this->create_scoped_source_location(location.line_number, location.collumn_number);
+
 						this->output_defers_for_scope_level<DeferTarget::SCOPE_END>(this->scope_levels.back());
 					}
 					this->pop_scope_level();
@@ -3912,8 +3928,9 @@ namespace pcit::panther{
 		}
 
 
-		for(const AutoDeleteTarget& expr_to_delete : this->end_of_stmt_deletes){
-			this->delete_expr(expr_to_delete.expr, expr_to_delete.typeID);
+		for(const EndOfStmtDelete& expr_to_delete : this->end_of_stmt_deletes){
+			const auto ssl = this->create_scoped_source_location(expr_to_delete.location);
+			this->delete_expr(expr_to_delete.auto_delete_target.expr, expr_to_delete.auto_delete_target.typeID);
 		}
 		this->end_of_stmt_deletes.clear();
 	}
@@ -4126,7 +4143,11 @@ namespace pcit::panther{
 					this->context.getSemaBuffer().getDefaultNew(expr.defaultNewID());
 
 				return this->default_new_expr<MODE>(
-					default_new.targetTypeID, default_new.isInitialization, store_locations
+					default_new.targetTypeID,
+					default_new.isInitialization,
+					default_new.isForInParam,
+					store_locations,
+					default_new.location
 				);
 			} break;
 
@@ -4608,7 +4629,10 @@ namespace pcit::panther{
 				args.emplace_back(return_alloc);
 				this->create_call_void(target, std::move(args));
 
-				this->end_of_stmt_deletes.emplace_back(return_alloc, target_type.returnTypes[0].asTypeID());
+				this->end_of_stmt_deletes.emplace_back(
+					AutoDeleteTarget(return_alloc, target_type.returnTypes[0].asTypeID()),
+					func_call.location
+				);
 
 				return return_alloc;
 				
@@ -4658,7 +4682,10 @@ namespace pcit::panther{
 			}else if constexpr(MODE == GetExprMode::POINTER){
 				const pir::Expr return_alloca = this->handler.createAlloca(target_func_type_info.return_type);
 				this->handler.createStore(return_alloca, call_return);
-				this->end_of_stmt_deletes.emplace_back(return_alloca, target_type.returnTypes[0].asTypeID());
+				this->end_of_stmt_deletes.emplace_back(
+					AutoDeleteTarget(return_alloca, target_type.returnTypes[0].asTypeID()),
+					func_call.location
+				);
 				return return_alloca;
 				
 			}else if constexpr(MODE == GetExprMode::STORE){
@@ -9058,7 +9085,11 @@ namespace pcit::panther{
 
 	template<SemaToPIR::GetExprMode MODE>
 	auto SemaToPIR::default_new_expr(
-		TypeInfo::ID expr_type_id, bool is_initialization, evo::ArrayProxy<pir::Expr> store_locations
+		TypeInfo::ID expr_type_id,
+		bool is_initialization,
+		bool is_for_in_param,
+		evo::ArrayProxy<pir::Expr> store_locations,
+		sema::Location location
 	) -> std::optional<pir::Expr> {
 		evo::debugAssert(
 			this->context.getTypeManager().isDefaultInitializable(expr_type_id), "this type isn't default initializable"
@@ -9068,8 +9099,20 @@ namespace pcit::panther{
 			evo::debugAssert(is_initialization, "this mode shouldn't be assignment");
 		}
 
+		if constexpr(MODE != GetExprMode::POINTER){
+			evo::debugAssert(is_for_in_param == false, "this mode shouldn't be for in parameter");
+		}
+
+
 		if(this->context.getTypeManager().isTriviallyDefaultInitializable(expr_type_id)){
 			if constexpr(MODE == GetExprMode::STORE){
+				if(
+					is_initialization == false
+					&& this->context.getTypeManager().isTriviallyDeletable(expr_type_id) == false
+				){
+					this->delete_expr(store_locations[0], expr_type_id);
+				}
+
 				return std::nullopt;
 
 			}else{
@@ -9142,7 +9185,11 @@ namespace pcit::panther{
 						const pir::Expr default_new_alloca =
 							this->handler.createAlloca(expr_pir_type, this->name("DEFAULT_NEW"));
 
-						this->end_of_stmt_deletes.emplace_back(default_new_alloca, expr_type_id);
+						if(is_for_in_param == false){
+							this->end_of_stmt_deletes.emplace_back(
+								AutoDeleteTarget(default_new_alloca, expr_type_id), location
+							);
+						}
 
 						return default_new_alloca;
 
@@ -9253,7 +9300,9 @@ namespace pcit::panther{
 				return this->handler.createLoad(target, opt_pir_type, this->name("DEFAULT_NEW_OPT"));
 
 			}else if constexpr(MODE == GetExprMode::POINTER){
-				this->end_of_stmt_deletes.emplace_back(target, expr_type_id);
+				if(is_for_in_param == false){
+					this->end_of_stmt_deletes.emplace_back(AutoDeleteTarget(target, expr_type_id), location);
+				}
 				return target;
 				
 			}else if constexpr(MODE == GetExprMode::STORE){
@@ -9302,7 +9351,7 @@ namespace pcit::panther{
 							target, array_pir_type, evo::SmallVector<pir::CalcPtr::Index>{0, index}
 						);
 						this->default_new_expr<GetExprMode::STORE>(
-							array_type.elementTypeID, is_initialization, target_elem
+							array_type.elementTypeID, is_initialization, false, target_elem, location
 						);
 					});
 				}
@@ -9331,7 +9380,9 @@ namespace pcit::panther{
 					return this->handler.createLoad(target, array_pir_type, this->name("DEFAULT_NEW_ARR"));
 
 				}else if constexpr(MODE == GetExprMode::POINTER){
-					this->end_of_stmt_deletes.emplace_back(target, expr_type_id);
+					if(is_for_in_param == false){
+						this->end_of_stmt_deletes.emplace_back(AutoDeleteTarget(target, expr_type_id), location);
+					}
 					return target;
 					
 				}else if constexpr(MODE == GetExprMode::STORE){
@@ -9411,7 +9462,7 @@ namespace pcit::panther{
 					this->context.getTypeManager().getAlias(expr_type.baseTypeID().aliasID());
 
 				return this->default_new_expr<MODE>(
-					alias_type.aliasedType, is_initialization, store_locations
+					alias_type.aliasedType, is_initialization, is_for_in_param, store_locations, location
 				);
 			} break;
 			
@@ -9420,7 +9471,7 @@ namespace pcit::panther{
 					this->context.getTypeManager().getDistinctAlias(expr_type.baseTypeID().distinctAliasID());
 
 				return this->default_new_expr<MODE>(
-					distinct_alias_type.underlyingType, is_initialization, store_locations
+					distinct_alias_type.underlyingType, is_initialization, is_for_in_param, store_locations, location
 				);
 			} break;
 			
@@ -9520,7 +9571,9 @@ namespace pcit::panther{
 					return this->handler.createLoad(target, struct_pir_type, this->name("DEFAULT_NEW_STRUCT"));
 
 				}else if constexpr(MODE == GetExprMode::POINTER){
-					this->end_of_stmt_deletes.emplace_back(target, expr_type_id);
+					if(is_for_in_param == false){
+						this->end_of_stmt_deletes.emplace_back(AutoDeleteTarget(target, expr_type_id), location);
+					}
 					return target;
 					
 				}else if constexpr(MODE == GetExprMode::STORE){
@@ -9579,7 +9632,9 @@ namespace pcit::panther{
 						this->name(".DEFAULT_NEW_UNION.data")
 					);
 
-					this->default_new_expr<GetExprMode::STORE>(default_field_type.asTypeID(), true, data_ptr);
+					this->default_new_expr<GetExprMode::STORE>(
+						default_field_type.asTypeID(), true, false, data_ptr, location
+					);
 				}
 
 
@@ -9601,7 +9656,9 @@ namespace pcit::panther{
 					return this->handler.createLoad(target, union_pir_type, this->name("DEFAULT_NEW_UNION"));
 
 				}else if constexpr(MODE == GetExprMode::POINTER){
-					this->end_of_stmt_deletes.emplace_back(target, expr_type_id);
+					if(is_for_in_param == false){
+						this->end_of_stmt_deletes.emplace_back(AutoDeleteTarget(target, expr_type_id), location);
+					}
 					return target;
 					
 				}else if constexpr(MODE == GetExprMode::STORE){
@@ -9633,7 +9690,9 @@ namespace pcit::panther{
 				const BaseType::InterfaceMap& interface_map =
 					this->context.getTypeManager().getInterfaceMap(expr_type.baseTypeID().interfaceMapID());
 
-				return this->default_new_expr<MODE>(interface_map.underlyingTypeID, is_initialization, store_locations);
+				return this->default_new_expr<MODE>(
+					interface_map.underlyingTypeID, is_initialization, is_for_in_param, store_locations, location
+				);
 			} break;
 
 			case BaseType::Kind::INTERFACE_PTR_MAP: {
@@ -9647,6 +9706,11 @@ namespace pcit::panther{
 
 
 	auto SemaToPIR::delete_expr(const sema::Expr& expr, TypeInfo::ID expr_type_id) -> void {
+		evo::debugAssert(
+			this->data.config.includeDebugInfo == false || this->handler.hasSourceLocation(),
+			"Must have location to delete expr"
+		);
+
 		if(this->context.getTypeManager().isTriviallyDeletable(expr_type_id)){ return; }
 
 		this->delete_expr(this->get_expr_pointer(expr), expr_type_id);
@@ -9655,6 +9719,10 @@ namespace pcit::panther{
 
 	auto SemaToPIR::delete_expr(pir::Expr expr, TypeInfo::ID expr_type_id) -> void {
 		evo::debugAssert(this->handler.getExprType(expr).kind() == pir::Type::Kind::PTR, "Expr must be a pointer");
+		evo::debugAssert(
+			this->data.config.includeDebugInfo == false || this->handler.hasSourceLocation(),
+			"Must have location to delete expr"
+		);
 
 		if(this->context.getTypeManager().isTriviallyDeletable(expr_type_id)){ return; }
 
@@ -9866,6 +9934,10 @@ namespace pcit::panther{
 		bool is_initialization,
 		evo::ArrayProxy<pir::Expr> store_locations
 	) -> std::optional<pir::Expr> {
+		if constexpr(MODE != GetExprMode::STORE){
+			evo::debugAssert(is_initialization, "this expr mode cannot be assignment");
+		}
+
 		if(this->context.getTypeManager().isTriviallyCopyable(expr_type_id)){
 			if constexpr(MODE == GetExprMode::REGISTER){
 				return this->get_expr_register(expr);
@@ -9877,6 +9949,13 @@ namespace pcit::panther{
 				return copy_alloca;
 				
 			}else if constexpr(MODE == GetExprMode::STORE){
+				if(
+					is_initialization == false
+					&& this->context.getTypeManager().isTriviallyDeletable(expr_type_id) == false
+				){
+					this->delete_expr(store_locations[0], expr_type_id);
+				}
+
 				this->get_expr_store(expr, store_locations[0]);
 				return std::nullopt;
 
@@ -9916,6 +9995,13 @@ namespace pcit::panther{
 				return copy_alloca;
 				
 			}else if constexpr(MODE == GetExprMode::STORE){
+				if(
+					is_initialization == false
+					&& this->context.getTypeManager().isTriviallyDeletable(expr_type_id) == false
+				){
+					this->delete_expr(store_locations[0], expr_type_id);
+				}
+
 				this->handler.createMemcpy(store_locations[0], expr, target_type);
 				return std::nullopt;
 
@@ -10356,6 +10442,10 @@ namespace pcit::panther{
 		bool is_initialization,
 		evo::ArrayProxy<pir::Expr> store_locations
 	) -> std::optional<pir::Expr> {
+		if constexpr(MODE != GetExprMode::STORE){
+			evo::debugAssert(is_initialization, "this expr mode cannot be assignment");
+		}
+		
 		if(this->context.getTypeManager().isTriviallyCopyable(expr_type_id)){
 			if constexpr(MODE == GetExprMode::REGISTER){
 				return this->get_expr_register(expr);
@@ -10368,6 +10458,13 @@ namespace pcit::panther{
 				return move_alloca;
 				
 			}else if constexpr(MODE == GetExprMode::STORE){
+				if(
+					is_initialization == false
+					&& this->context.getTypeManager().isTriviallyDeletable(expr_type_id) == false
+				){
+					this->delete_expr(store_locations[0], expr_type_id);
+				}
+
 				this->get_expr_store(expr, store_locations[0]);
 				return std::nullopt;
 
@@ -10407,6 +10504,13 @@ namespace pcit::panther{
 				return move_alloca;
 				
 			}else if constexpr(MODE == GetExprMode::STORE){
+				if(
+					is_initialization == false
+					&& this->context.getTypeManager().isTriviallyDeletable(expr_type_id) == false
+				){
+					this->delete_expr(store_locations[0], expr_type_id);
+				}
+
 				this->handler.createMemcpy(store_locations[0], expr, target_type);
 				return std::nullopt;
 
@@ -11982,6 +12086,11 @@ namespace pcit::panther{
 
 	auto SemaToPIR::create_call(CallTarget func_id, evo::SmallVector<pir::Expr>&& args, std::string&& name)
 	-> pir::Expr {
+		evo::debugAssert(
+			this->data.config.includeDebugInfo == false || this->handler.hasSourceLocation(),
+			"Must have location to call"
+		);
+
 		return func_id.visit([&](const auto& id) -> pir::Expr {
 			using IDType = std::decay_t<decltype(id)>;
 
@@ -11998,6 +12107,11 @@ namespace pcit::panther{
 	}
 
 	auto SemaToPIR::create_call_void(CallTarget func_id, evo::SmallVector<pir::Expr>&& args) -> void {
+		evo::debugAssert(
+			this->data.config.includeDebugInfo == false || this->handler.hasSourceLocation(),
+			"Must have location to call"
+		);
+
 		func_id.visit([&](const auto& id) -> void {
 			using IDType = std::decay_t<decltype(id)>;
 
@@ -12014,6 +12128,11 @@ namespace pcit::panther{
 	}
 
 	auto SemaToPIR::create_call_no_return(CallTarget func_id, evo::SmallVector<pir::Expr>&& args) -> void {
+		evo::debugAssert(
+			this->data.config.includeDebugInfo == false || this->handler.hasSourceLocation(),
+			"Must have location to call"
+		);
+
 		func_id.visit([&](const auto& id) -> void {
 			using IDType = std::decay_t<decltype(id)>;
 

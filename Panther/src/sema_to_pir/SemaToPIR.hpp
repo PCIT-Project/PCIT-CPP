@@ -410,7 +410,11 @@ namespace pcit::panther{
 
 			template<GetExprMode MODE>
 			auto default_new_expr(
-				TypeInfo::ID expr_type_id, bool is_initialization, evo::ArrayProxy<pir::Expr> store_location
+				TypeInfo::ID expr_type_id,
+				bool is_initialization,
+				bool is_for_in_param,
+				evo::ArrayProxy<pir::Expr> store_location,
+				sema::Location location
 			) -> std::optional<pir::Expr>;
 
 			auto delete_expr(const sema::Expr& expr, TypeInfo::ID expr_type_id) -> void;
@@ -782,7 +786,12 @@ namespace pcit::panther{
 
 			uint32_t in_param_bitmap = 0; // 0 bit means move, 1 bit means copy
 
-			evo::SmallVector<AutoDeleteTarget> end_of_stmt_deletes{};
+
+			struct EndOfStmtDelete{
+				AutoDeleteTarget auto_delete_target;
+				sema::Location location;
+			};
+			evo::SmallVector<EndOfStmtDelete> end_of_stmt_deletes{};
 
 			Data& data;
 			class SemanticAnalyzerComptimeFuncCallContext* semantic_analyzer_comptime_func_call_context;

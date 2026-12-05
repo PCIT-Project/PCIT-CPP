@@ -1,6 +1,15 @@
 # Change Log
 
 <!---------------------------------->
+<a name="v0.0.444.1"></a>
+## v0.0.444.1
+
+### Panther
+- Fixed lowering of some assingments not calling `delete` when necessary
+- Fixed missing source location info for some calls to `delete`
+
+
+<!---------------------------------->
 <a name="v0.0.444.0"></a>
 ## v0.0.444.0
 

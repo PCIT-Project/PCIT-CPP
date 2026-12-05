@@ -725,7 +725,9 @@ namespace pcit::panther::sema{
 			///////////////////////////////////
 			// default init
 
-			[[nodiscard]] auto createDefaultNew(TypeInfo::ID targetTypeID, bool isInitialization) -> DefaultNew::ID;
+			[[nodiscard]] auto createDefaultNew(
+				TypeInfo::ID targetTypeID, bool isInitialization, sema::Location location, bool isForInParam = false
+			) -> DefaultNew::ID;
 
 			[[nodiscard]] auto getDefaultNew(DefaultNew::ID id) const -> const DefaultNew&;
 
