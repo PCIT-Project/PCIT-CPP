@@ -29,7 +29,6 @@ namespace pcit::panther::sema{
 						using core::UniqueID<uint32_t, ID>::UniqueID;
 					};
 
-					bool isUnsafe;
 
 				public:
 					Scope() = default;
@@ -192,6 +191,11 @@ namespace pcit::panther::sema{
 						}
 
 						return std::nullopt;
+					}
+
+
+					[[nodiscard]] auto getCurrentEncapsulatingSymbolLevel() const -> ScopeLevel::ID {
+						return this->scope_levels[this->encapsulating_symbols.back().scope_level_index - 1];
 					}
 
 

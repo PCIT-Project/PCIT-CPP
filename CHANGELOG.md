@@ -1,6 +1,16 @@
 # Change Log
 
 <!---------------------------------->
+<a name="v0.0.445.0"></a>
+## v0.0.445.0
+
+### Panther
+- Added checking that `mut` parameters are initialized on function termination
+- Added safe `move`  of `mut` parameters
+- Added ability to inititialize a value that was moved-from
+
+
+<!---------------------------------->
 <a name="v0.0.444.1"></a>
 ## v0.0.444.1
 

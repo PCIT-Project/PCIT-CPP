@@ -10269,12 +10269,6 @@ namespace pcit::panther{
 			return Result::ERROR;
 		}
 
-		if(lhs.value_state == TermInfo::ValueState::MOVED_FROM){
-			this->emit_error("LHS of assignment cannot have a value state of moved from", instr.infix.lhs);
-			return Result::ERROR;
-		}
-
-
 
 		const Token::Kind op_kind = this->source.getTokenBuffer()[instr.infix.opTokenID].kind();
 
@@ -10418,11 +10412,6 @@ namespace pcit::panther{
 
 		if(lhs.is_const() && lhs.value_state != TermInfo::ValueState::UNINIT){
 			this->emit_error("LHS of assignment must be mutable", instr.infix.lhs);
-			return Result::ERROR;
-		}
-
-		if(lhs.value_state == TermInfo::ValueState::MOVED_FROM){
-			this->emit_error("LHS of assignment cannot have a value state of moved from", instr.infix.lhs);
 			return Result::ERROR;
 		}
 
@@ -11291,12 +11280,6 @@ namespace pcit::panther{
 			return Result::ERROR;
 		}
 
-		if(lhs.value_state == TermInfo::ValueState::MOVED_FROM){
-			this->emit_error("LHS of assignment cannot have a value state of moved from", instr.infix.lhs);
-			return Result::ERROR;
-		}
-
-
 
 
 		if(target.is_concrete() == false){
@@ -11471,11 +11454,6 @@ namespace pcit::panther{
 
 		if(lhs.is_const() && lhs.value_state != TermInfo::ValueState::UNINIT){
 			this->emit_error("LHS of assignment must be mutable", instr.infix.lhs);
-			return Result::ERROR;
-		}
-
-		if(lhs.value_state == TermInfo::ValueState::MOVED_FROM){
-			this->emit_error("LHS of assignment cannot have a value state of moved from", instr.infix.lhs);
 			return Result::ERROR;
 		}
 
@@ -11666,6 +11644,10 @@ namespace pcit::panther{
 				}
 			} break;
 
+			case sema::Expr::Kind::PARAM: {
+				// safe, nothing to do...
+			} break;
+
 			default: {
 				if(this->currently_in_unsafe() == false){
 					this->emit_error(
@@ -11730,11 +11712,6 @@ namespace pcit::panther{
 
 		if(lhs.is_const() && lhs.value_state != TermInfo::ValueState::UNINIT){
 			this->emit_error("LHS of assignment must be mutable", instr.infix.lhs);
-			return Result::ERROR;
-		}
-
-		if(lhs.value_state == TermInfo::ValueState::MOVED_FROM){
-			this->emit_error("LHS of assignment cannot have a value state of moved from", instr.infix.lhs);
 			return Result::ERROR;
 		}
 
@@ -29669,11 +29646,45 @@ namespace pcit::panther{
 
 	template<SemanticAnalyzer::PopScopeLevelKind POP_SCOPE_LEVEL_KIND>
 	auto SemanticAnalyzer::pop_scope_level() -> evo::Result<> {
+		sema::ScopeLevel& current_scope_level = this->get_current_scope_level();
+
+		if(current_scope_level.isFunctionTerminated()){
+			const sema::Func& current_func = this->get_current_func();
+			const BaseType::Function& current_func_type =
+				this->context.getTypeManager().getFunction(current_func.typeID);
+
+
+			sema::ScopeLevel& current_encapsulating_symbol_level = 
+				this->context.sema_buffer.getScopeManager().getLevel(
+					this->scope.getCurrentEncapsulatingSymbolLevel()
+				);
+
+			for(
+				const auto& [value_state_id, value_state_info] : current_encapsulating_symbol_level.getValueStateInfos()
+			){
+				if(value_state_id.is<sema::Param::ID>() == false){ continue; }
+				if(value_state_info.state == sema::ScopeLevel::ValueState::INIT){ continue; }
+
+				const sema::Param& sema_param =
+					this->context.getSemaBuffer().getParam(value_state_id.as<sema::Param::ID>());
+
+				const BaseType::Function::Param& type_param = current_func_type.params[sema_param.abiIndex];
+
+				if(type_param.kind != BaseType::Function::Param::Kind::MUT){ continue; }
+
+				this->emit_error(
+					"On function termination, mut parameter must be initialized", value_state_id.as<sema::Param::ID>()
+				);
+
+				return evo::resultError;
+			}
+		}
+
+
 		if constexpr(POP_SCOPE_LEVEL_KIND == PopScopeLevelKind::SYMBOL_END){
 			this->scope.popLevel();
 
 		}else{
-			sema::ScopeLevel& current_scope_level = this->get_current_scope_level();
 			const bool current_scope_is_terminated = current_scope_level.isTerminated();
 			const bool current_scope_is_label_terminated = current_scope_level.isLabelTerminated();
 			const bool current_scope_is_loop_terminated = current_scope_level.isLoopTerminated();
