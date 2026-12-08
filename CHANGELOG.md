@@ -1,6 +1,15 @@
 # Change Log
 
 <!---------------------------------->
+<a name="v0.0.445.1"></a>
+## v0.0.445.1
+
+### Panther
+- Fixed race condition in semantic analysis when comptime calling of assignment that requires a call to `delete` but the initialization is trivial
+- Fixed missing check that a function statement cannot be a auto-comptime call
+
+
+<!---------------------------------->
 <a name="v0.0.445.0"></a>
 ## v0.0.445.0
 

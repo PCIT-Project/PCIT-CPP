@@ -29926,6 +29926,20 @@ namespace pcit::panther{
 								);
 								return evo::resultError;
 							}
+
+							if(this->currently_in_unsafe() == false && delete_overload_func_type.attributes.isUnsafe){
+								this->emit_error(
+									"Call to unsafe [delete] not in an unsafe scope",
+									location,
+									evo::SmallVector<Diagnostic::Info>{
+										Diagnostic::Info(
+											"Called operator [delete] was defined here:",
+											this->get_location(delete_overload_func)
+										)
+									}
+								);
+								return evo::resultError;
+							}
 						}
 
 						dependent_funcs.emplace(*delete_overload);
@@ -30118,59 +30132,58 @@ namespace pcit::panther{
 						}
 
 						dependent_funcs.emplace(copy_init_overload.funcID());
+					}
 
+					const std::optional<sema::FuncID> delete_overload =
+						struct_type.deleteOverload.load(std::memory_order::relaxed);
+					if(delete_overload.has_value()){
+						if constexpr(CHECK_VALIDITY){
+							const sema::Func& sema_func =
+								this->context.getSemaBuffer().getFunc(*delete_overload);
+							const BaseType::Function& sema_func_type =
+								this->context.getTypeManager().getFunction(sema_func.typeID);
 
-						const std::optional<sema::FuncID> delete_overload =
-							struct_type.deleteOverload.load(std::memory_order::relaxed);
-						if(delete_overload.has_value()){
-							if constexpr(CHECK_VALIDITY){
-								const sema::Func& sema_func =
-									this->context.getSemaBuffer().getFunc(*delete_overload);
-								const BaseType::Function& sema_func_type =
-									this->context.getTypeManager().getFunction(sema_func.typeID);
-
-								if(
-									this->func_scope_current_value_stage().requiresComptime()
-									&& sema_func_type.attributes.isComptime == false
-								){
-									this->emit_error(
-										"Cannot call a non-comptime [delete] within a comptime function",
-										location,
-										evo::SmallVector<Diagnostic::Info>{
-											Diagnostic::Info(
-												"Called operator [delete] was defined here:",
-												this->get_location(sema_func)
-											),
-											Diagnostic::Info(
-												"NOTE: [delete] called here as this type does not have an "
-													"explicit [copy] assignment overload"
-											)
-										}
-									);
-									return evo::resultError;
-								}
-
-								if(this->currently_in_unsafe() == false && sema_func_type.attributes.isUnsafe){
-									this->emit_error(
-										"Call to unsafe [delete] not in an unsafe scope",
-										location,
-										evo::SmallVector<Diagnostic::Info>{
-											Diagnostic::Info(
-												"Called operator [delete] was defined here:",
-												this->get_location(sema_func)
-											),
-											Diagnostic::Info(
-												"NOTE: [delete] called here as this type does not have an "
-													"explicit [copy] assignment overload"
-											)
-										}
-									);
-									return evo::resultError;
-								}
+							if(
+								this->func_scope_current_value_stage().requiresComptime()
+								&& sema_func_type.attributes.isComptime == false
+							){
+								this->emit_error(
+									"Cannot call a non-comptime [delete] within a comptime function",
+									location,
+									evo::SmallVector<Diagnostic::Info>{
+										Diagnostic::Info(
+											"Called operator [delete] was defined here:",
+											this->get_location(sema_func)
+										),
+										Diagnostic::Info(
+											"NOTE: [delete] called here as this type does not have an "
+												"explicit [copy] assignment overload"
+										)
+									}
+								);
+								return evo::resultError;
 							}
 
-							dependent_funcs.emplace(*delete_overload);
+							if(this->currently_in_unsafe() == false && sema_func_type.attributes.isUnsafe){
+								this->emit_error(
+									"Call to unsafe [delete] not in an unsafe scope",
+									location,
+									evo::SmallVector<Diagnostic::Info>{
+										Diagnostic::Info(
+											"Called operator [delete] was defined here:",
+											this->get_location(sema_func)
+										),
+										Diagnostic::Info(
+											"NOTE: [delete] called here as this type does not have an "
+												"explicit [copy] assignment overload"
+										)
+									}
+								);
+								return evo::resultError;
+							}
 						}
+
+						dependent_funcs.emplace(*delete_overload);
 					}
 
 				}else if constexpr(SPECIAL_MEMBER_KIND == SpecialMemberKind::MOVE_INIT){
@@ -30348,59 +30361,58 @@ namespace pcit::panther{
 						}
 
 						dependent_funcs.emplace(move_init_overload.funcID());
+					}
 
+					const std::optional<sema::FuncID> delete_overload =
+						struct_type.deleteOverload.load(std::memory_order::relaxed);
+					if(delete_overload.has_value()){
+						if constexpr(CHECK_VALIDITY){
+							const sema::Func& sema_func =
+								this->context.getSemaBuffer().getFunc(*delete_overload);
+							const BaseType::Function& sema_func_type =
+								this->context.getTypeManager().getFunction(sema_func.typeID);
 
-						const std::optional<sema::FuncID> delete_overload =
-							struct_type.deleteOverload.load(std::memory_order::relaxed);
-						if(delete_overload.has_value()){
-							if constexpr(CHECK_VALIDITY){
-								const sema::Func& sema_func =
-									this->context.getSemaBuffer().getFunc(*delete_overload);
-								const BaseType::Function& sema_func_type =
-									this->context.getTypeManager().getFunction(sema_func.typeID);
-
-								if(
-									this->func_scope_current_value_stage().requiresComptime()
-									&& sema_func_type.attributes.isComptime == false
-								){
-									this->emit_error(
-										"Cannot call a non-comptime [delete] within a comptime function",
-										location,
-										evo::SmallVector<Diagnostic::Info>{
-											Diagnostic::Info(
-												"Called operator [delete] was defined here:",
-												this->get_location(sema_func)
-											),
-											Diagnostic::Info(
-												"NOTE: [delete] called here as this type does not have an "
-													"explicit [move] assignment overload"
-											)
-										}
-									);
-									return evo::resultError;
-								}
-
-								if(this->currently_in_unsafe() == false && sema_func_type.attributes.isUnsafe){
-									this->emit_error(
-										"Call to unsafe [delete] not in an unsafe scope",
-										location,
-										evo::SmallVector<Diagnostic::Info>{
-											Diagnostic::Info(
-												"Called operator [delete] was defined here:",
-												this->get_location(sema_func)
-											),
-											Diagnostic::Info(
-												"NOTE: [delete] called here as this type does not have an "
-													"explicit [move] assignment overload"
-											)
-										}
-									);
-									return evo::resultError;
-								}
+							if(
+								this->func_scope_current_value_stage().requiresComptime()
+								&& sema_func_type.attributes.isComptime == false
+							){
+								this->emit_error(
+									"Cannot call a non-comptime [delete] within a comptime function",
+									location,
+									evo::SmallVector<Diagnostic::Info>{
+										Diagnostic::Info(
+											"Called operator [delete] was defined here:",
+											this->get_location(sema_func)
+										),
+										Diagnostic::Info(
+											"NOTE: [delete] called here as this type does not have an "
+												"explicit [move] assignment overload"
+										)
+									}
+								);
+								return evo::resultError;
 							}
 
-							dependent_funcs.emplace(*delete_overload);
+							if(this->currently_in_unsafe() == false && sema_func_type.attributes.isUnsafe){
+								this->emit_error(
+									"Call to unsafe [delete] not in an unsafe scope",
+									location,
+									evo::SmallVector<Diagnostic::Info>{
+										Diagnostic::Info(
+											"Called operator [delete] was defined here:",
+											this->get_location(sema_func)
+										),
+										Diagnostic::Info(
+											"NOTE: [delete] called here as this type does not have an "
+												"explicit [move] assignment overload"
+										)
+									}
+								);
+								return evo::resultError;
+							}
 						}
+
+						dependent_funcs.emplace(*delete_overload);
 					}
 
 				}else{
@@ -34907,6 +34919,50 @@ namespace pcit::panther{
 				this->func_scope_current_value_stage().requiresRuntime()
 				&& selected_func_type.attributes.isRuntime == false
 			){
+				const Diagnostic::Location decl_location =
+					func_infos[selected_func_overload_index.value()].func_id.visit(
+						[&](const auto& selected_func_id) -> Diagnostic::Location {
+							using SelectedFuncType = std::decay_t<decltype(selected_func_id)>;
+						
+							if constexpr(
+								std::is_same<SelectedFuncType, SelectFuncOverloadFuncInfo::IntrinsicFlag>()
+							){
+								return Diagnostic::Location::BUILTIN;
+						
+							}else if constexpr(
+								std::is_same<SelectedFuncType, SelectFuncOverloadFuncInfo::BuiltinTypeMethodFlag>()
+							){
+								return Diagnostic::Location::BUILTIN;
+
+							}else if constexpr(
+								std::is_same<SelectedFuncType, SelectFuncOverloadFuncInfo::FuncPtrFlag>()
+							){
+								return Diagnostic::Location::BUILTIN;
+
+							}else if constexpr(std::is_same<SelectedFuncType, sema::Func::ID>()){
+								return this->get_location(selected_func_id);
+
+							}else if constexpr(
+								std::is_same<SelectedFuncType, sema::TemplatedFunc::InstantiationInfo>()
+							){
+								return this->get_location(*selected_func_id.instantiation.funcID);
+						
+							}else{
+								static_assert(false, "Unknown select function overload id kind");
+							}
+						}
+					);
+
+				if(selected_func_type.returnsVoid()){
+					this->emit_error(
+						"Illegal call to a non-runtime function within a runtime function",
+						func_call.target,
+						Diagnostic::Info("Called function was defined here:", decl_location)
+					);
+					return evo::Unexpected(Result::ERROR);
+				}
+
+
 				const bool may_auto_comptime_call = [&]() -> bool {
 					for(const TypeInfo::VoidableID ret_type_id : selected_func_type.returnTypes){
 						if(this->context.getTypeManager().isTriviallyDeletable(ret_type_id.asTypeID()) == false){
@@ -34923,42 +34979,8 @@ namespace pcit::panther{
 
 
 				if(may_auto_comptime_call == false){
-					const Diagnostic::Location decl_location =
-						func_infos[selected_func_overload_index.value()].func_id.visit(
-							[&](const auto& selected_func_id) -> Diagnostic::Location {
-								using SelectedFuncType = std::decay_t<decltype(selected_func_id)>;
-							
-								if constexpr(
-									std::is_same<SelectedFuncType, SelectFuncOverloadFuncInfo::IntrinsicFlag>()
-								){
-									return Diagnostic::Location::BUILTIN;
-							
-								}else if constexpr(
-									std::is_same<SelectedFuncType, SelectFuncOverloadFuncInfo::BuiltinTypeMethodFlag>()
-								){
-									return Diagnostic::Location::BUILTIN;
-
-								}else if constexpr(
-									std::is_same<SelectedFuncType, SelectFuncOverloadFuncInfo::FuncPtrFlag>()
-								){
-									return Diagnostic::Location::BUILTIN;
-
-								}else if constexpr(std::is_same<SelectedFuncType, sema::Func::ID>()){
-									return this->get_location(selected_func_id);
-
-								}else if constexpr(
-									std::is_same<SelectedFuncType, sema::TemplatedFunc::InstantiationInfo>()
-								){
-									return this->get_location(*selected_func_id.instantiation.funcID);
-							
-								}else{
-									static_assert(false, "Unknown select function overload id kind");
-								}
-							}
-						);
-
 					this->emit_error(
-						"Cannot call a non-runtime function within a runtime function",
+						"Illegal call to a non-runtime function within a runtime function",
 						func_call.target,
 						Diagnostic::Info("Called function was defined here:", decl_location)
 					);
