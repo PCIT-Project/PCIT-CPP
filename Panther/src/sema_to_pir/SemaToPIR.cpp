@@ -3840,20 +3840,20 @@ namespace pcit::panther{
 									target_expr.errorReturnParamID()
 								);
 
-							this->get_current_scope_level().value_states[ManagedLifetimeErrorParam(err_ret_param.index)]
+							this->get_current_scope_level().lifetime_states[ManagedLifetimeErrorParam(err_ret_param.index)]
 								= true;
 						} break;
 
 						case sema::Expr::Kind::BLOCK_EXPR_OUTPUT: {
 							const pir::Expr pir_target_expr = this->get_expr_pointer(target_expr);
-							this->get_current_scope_level().value_states[pir_target_expr] = true;
+							this->get_current_scope_level().lifetime_states[pir_target_expr] = true;
 						} break;
 
 						case sema::Expr::Kind::RETURN_PARAM: {
 							const sema::ReturnParam& ret_param = 
 								this->context.getSemaBuffer().getReturnParam(target_expr.returnParamID());
 
-							this->get_current_scope_level().value_states[
+							this->get_current_scope_level().lifetime_states[
 								this->current_func_type_info->return_params[ret_param.index].expr
 							] = true;
 						} break;
@@ -3861,11 +3861,11 @@ namespace pcit::panther{
 						default: {
 							const pir::Expr pir_target_expr = this->get_expr_pointer(target_expr);
 
-							this->get_current_scope_level().value_states[pir_target_expr] = true;
+							this->get_current_scope_level().lifetime_states[pir_target_expr] = true;
 						} break;
 					}
 				}else{
-					this->get_current_scope_level().value_states[
+					this->get_current_scope_level().lifetime_states[
 						OpDeleteThisAccessor(lifetime_start.target.as<sema::OpDeleteThisAccessor>().abiIndex)
 					] = true;
 				}
@@ -3885,20 +3885,20 @@ namespace pcit::panther{
 									target_expr.errorReturnParamID()
 								);
 
-							this->get_current_scope_level().value_states[ManagedLifetimeErrorParam(err_ret_param.index)]
+							this->get_current_scope_level().lifetime_states[ManagedLifetimeErrorParam(err_ret_param.index)]
 								= false;
 						} break;
 
 						case sema::Expr::Kind::BLOCK_EXPR_OUTPUT: {
 							const pir::Expr pir_target_expr = this->get_expr_pointer(target_expr);
-							this->get_current_scope_level().value_states[pir_target_expr] = false;
+							this->get_current_scope_level().lifetime_states[pir_target_expr] = false;
 						} break;
 
 						case sema::Expr::Kind::RETURN_PARAM: {
 							const sema::ReturnParam& ret_param = 
 								this->context.getSemaBuffer().getReturnParam(target_expr.returnParamID());
 
-							this->get_current_scope_level().value_states[
+							this->get_current_scope_level().lifetime_states[
 								this->current_func_type_info->return_params[ret_param.index].expr
 							] = false;
 						} break;
@@ -3906,12 +3906,12 @@ namespace pcit::panther{
 						default: {
 							const pir::Expr pir_target_expr = this->get_expr_pointer(target_expr);
 
-							this->get_current_scope_level().value_states[pir_target_expr] = false;
+							this->get_current_scope_level().lifetime_states[pir_target_expr] = false;
 						} break;
 					}
 
 				}else{
-					this->get_current_scope_level().value_states[
+					this->get_current_scope_level().lifetime_states[
 						OpDeleteThisAccessor(lifetime_end.target.as<sema::OpDeleteThisAccessor>().abiIndex)
 					] = false;
 				}
@@ -17211,8 +17211,8 @@ namespace pcit::panther{
 
 				}else if constexpr(std::is_same<ItemType, AutoDeleteManagedLifetimeTarget>()){
 					for(const ScopeLevel& scope_level : this->scope_levels | std::views::reverse){
-						const auto find = scope_level.value_states.find(item.expr);
-						if(find == scope_level.value_states.end()){ continue; }
+						const auto find = scope_level.lifetime_states.find(item.expr);
+						if(find == scope_level.lifetime_states.end()){ continue; }
 
 						if(find->second){
 							item.expr.visit([&](const auto& expr) -> void {

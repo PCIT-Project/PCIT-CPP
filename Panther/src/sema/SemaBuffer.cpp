@@ -1097,7 +1097,7 @@ namespace pcit::panther::sema{
 
 	auto SemaBuffer::createFakeTermInfo(
 		FakeTermInfo::ValueCategory valueCategory,
-		FakeTermInfo::ValueState valueState,
+		FakeTermInfo::LifetimeState valueState,
 		TypeInfo::ID typeID,
 		Expr expr,
 		bool isComptime,

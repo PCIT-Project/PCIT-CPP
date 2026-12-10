@@ -668,7 +668,7 @@ namespace pcit::panther::sema{
 
 			[[nodiscard]] auto createFakeTermInfo(
 				FakeTermInfo::ValueCategory valueCategory,
-				FakeTermInfo::ValueState valueState,
+				FakeTermInfo::LifetimeState valueState,
 				TypeInfo::ID typeID,
 				Expr expr,
 				bool isComptime,

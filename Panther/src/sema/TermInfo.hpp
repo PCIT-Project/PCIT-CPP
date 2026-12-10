@@ -55,7 +55,7 @@ namespace pcit::panther{
 			EXPANDED_PACK,
 		};
 
-		enum class ValueState{
+		enum class LifetimeState{
 			NOT_APPLICABLE,
 			INIT,
 			INITIALIZING,
@@ -128,7 +128,7 @@ namespace pcit::panther{
 		>;
 
 		ValueCategory value_category;
-		ValueState value_state;
+		LifetimeState lifetime_state;
 		TypeID type_id;
 		bool isComptime;
 		bool ableToBeComptime;
@@ -145,7 +145,7 @@ namespace pcit::panther{
 			const sema::Expr& _expr
 		) :
 			value_category(cat),
-			value_state(ValueState::NOT_APPLICABLE),
+			lifetime_state(LifetimeState::NOT_APPLICABLE),
 			type_id(InitializerType()),
 			isComptime(is_comptime),
 			ableToBeComptime(able_to_be_comptime),
@@ -166,12 +166,12 @@ namespace pcit::panther{
 			ValueCategory cat,
 			bool is_comptime,
 			bool able_to_be_comptime,
-			ValueState state,
+			LifetimeState state,
 			auto&& _type_id,
 			const sema::Expr& _expr
 		) :
 			value_category(cat),
-			value_state(state),
+			lifetime_state(state),
 			type_id(std::forward<decltype(_type_id)>(_type_id)),
 			isComptime(is_comptime),
 			ableToBeComptime(able_to_be_comptime),
@@ -182,7 +182,7 @@ namespace pcit::panther{
 				this->check_single_expr_construction();
 			#endif
 			evo::debugAssert(
-				state == ValueState::NOT_APPLICABLE || this->is_concrete(),
+				state == LifetimeState::NOT_APPLICABLE || this->is_concrete(),
 				"Only concrete values can have a value state of something besides NOT_APPLICABLE"
 			);
 		}
@@ -191,12 +191,12 @@ namespace pcit::panther{
 			ValueCategory cat,
 			bool is_comptime,
 			bool able_to_be_comptime,
-			ValueState state,
+			LifetimeState state,
 			const auto& _type_id,
 			const sema::Expr& _expr
 		) : 
 			value_category(cat),
-			value_state(state),
+			lifetime_state(state),
 			type_id(_type_id),
 			isComptime(is_comptime),
 			ableToBeComptime(able_to_be_comptime),
@@ -207,7 +207,7 @@ namespace pcit::panther{
 				this->check_single_expr_construction();
 			#endif
 			evo::debugAssert(
-				state == ValueState::NOT_APPLICABLE || this->is_concrete(),
+				state == LifetimeState::NOT_APPLICABLE || this->is_concrete(),
 				"Only concrete values can have a value state of something besides NOT_APPLICABLE"
 			);
 		}
@@ -215,7 +215,7 @@ namespace pcit::panther{
 
 		TermInfo(ValueCategory cat, auto&& _type_id) :
 			value_category(cat),
-			value_state(ValueState::NOT_APPLICABLE),
+			lifetime_state(LifetimeState::NOT_APPLICABLE),
 			type_id(std::forward<decltype(_type_id)>(_type_id)),
 			isComptime(true),
 			ableToBeComptime(true),
@@ -229,7 +229,7 @@ namespace pcit::panther{
 
 		TermInfo(ValueCategory cat, const auto& _type_id) :
 			value_category(cat),
-			value_state(ValueState::NOT_APPLICABLE),
+			lifetime_state(LifetimeState::NOT_APPLICABLE),
 			type_id(InitializerType()),
 			isComptime(true),
 			ableToBeComptime(true),
@@ -252,7 +252,7 @@ namespace pcit::panther{
 			evo::SmallVector<sema::Expr>&& expr_list
 		) : 
 			value_category(cat),
-			value_state(ValueState::NOT_APPLICABLE),
+			lifetime_state(LifetimeState::NOT_APPLICABLE),
 			type_id(InitializerType{}),
 			isComptime(is_comptime),
 			ableToBeComptime(able_to_be_comptime),
@@ -277,7 +277,7 @@ namespace pcit::panther{
 			evo::SmallVector<sema::Expr>&& expr_list
 		) :
 			value_category(cat),
-			value_state(ValueState::NOT_APPLICABLE),
+			lifetime_state(LifetimeState::NOT_APPLICABLE),
 			type_id(ExceptParamPack{}),
 			isComptime(is_comptime),
 			ableToBeComptime(able_to_be_comptime),
@@ -294,7 +294,7 @@ namespace pcit::panther{
 			evo::SmallVector<sema::Expr>&& expr_list
 		) :
 			value_category(cat),
-			value_state(ValueState::NOT_APPLICABLE),
+			lifetime_state(LifetimeState::NOT_APPLICABLE),
 			type_id(std::move(expanded_pack_types)),
 			isComptime(is_comptime),
 			ableToBeComptime(able_to_be_comptime),
@@ -436,13 +436,13 @@ namespace pcit::panther{
 
 		[[nodiscard]] static auto fromFakeTermInfo(const sema::FakeTermInfo& fake_term_info) -> TermInfo {
 			const ValueCategory value_category = convertValueCategory(fake_term_info.valueCategory);
-			const ValueState value_state = convertValueState(fake_term_info.valueState);
+			const LifetimeState lifetime_state = convertLifetimeState(fake_term_info.valueState);
 
 			return TermInfo(
 				value_category,
 				fake_term_info.isComptime,
 				fake_term_info.ableToBeComptime,
-				value_state,
+				lifetime_state,
 				fake_term_info.typeID,
 				fake_term_info.expr
 			);
@@ -471,23 +471,25 @@ namespace pcit::panther{
 		}
 
 
-		[[nodiscard]] static auto convertValueState(ValueState value_state) -> sema::FakeTermInfo::ValueState {
-			switch(value_state){
-				case TermInfo::ValueState::NOT_APPLICABLE: return sema::FakeTermInfo::ValueState::NOT_APPLICABLE;
-				case TermInfo::ValueState::INIT:           return sema::FakeTermInfo::ValueState::INIT;
-				case TermInfo::ValueState::INITIALIZING:   return sema::FakeTermInfo::ValueState::INITIALIZING;
-				case TermInfo::ValueState::UNINIT:         return sema::FakeTermInfo::ValueState::UNINIT;
-				case TermInfo::ValueState::MOVED_FROM:     return sema::FakeTermInfo::ValueState::MOVED_FROM;
+		[[nodiscard]] static auto convertLifetimeState(LifetimeState lifetime_state)
+		-> sema::FakeTermInfo::LifetimeState {
+			switch(lifetime_state){
+				case TermInfo::LifetimeState::NOT_APPLICABLE: return sema::FakeTermInfo::LifetimeState::NOT_APPLICABLE;
+				case TermInfo::LifetimeState::INIT:           return sema::FakeTermInfo::LifetimeState::INIT;
+				case TermInfo::LifetimeState::INITIALIZING:   return sema::FakeTermInfo::LifetimeState::INITIALIZING;
+				case TermInfo::LifetimeState::UNINIT:         return sema::FakeTermInfo::LifetimeState::UNINIT;
+				case TermInfo::LifetimeState::MOVED_FROM:     return sema::FakeTermInfo::LifetimeState::MOVED_FROM;
 			}
 			evo::unreachable();
 		}
-		[[nodiscard]] static auto convertValueState(sema::FakeTermInfo::ValueState value_state) -> ValueState {
-			switch(value_state){
-				case sema::FakeTermInfo::ValueState::NOT_APPLICABLE: return TermInfo::ValueState::NOT_APPLICABLE;
-				case sema::FakeTermInfo::ValueState::INIT:           return TermInfo::ValueState::INIT;
-				case sema::FakeTermInfo::ValueState::INITIALIZING:   return TermInfo::ValueState::INITIALIZING;
-				case sema::FakeTermInfo::ValueState::UNINIT:         return TermInfo::ValueState::UNINIT;
-				case sema::FakeTermInfo::ValueState::MOVED_FROM:     return TermInfo::ValueState::MOVED_FROM;
+		[[nodiscard]] static auto convertLifetimeState(sema::FakeTermInfo::LifetimeState lifetime_state)
+		-> LifetimeState {
+			switch(lifetime_state){
+				case sema::FakeTermInfo::LifetimeState::NOT_APPLICABLE: return TermInfo::LifetimeState::NOT_APPLICABLE;
+				case sema::FakeTermInfo::LifetimeState::INIT:           return TermInfo::LifetimeState::INIT;
+				case sema::FakeTermInfo::LifetimeState::INITIALIZING:   return TermInfo::LifetimeState::INITIALIZING;
+				case sema::FakeTermInfo::LifetimeState::UNINIT:         return TermInfo::LifetimeState::UNINIT;
+				case sema::FakeTermInfo::LifetimeState::MOVED_FROM:     return TermInfo::LifetimeState::MOVED_FROM;
 			}
 			evo::unreachable();
 		}
@@ -553,8 +555,8 @@ namespace pcit::panther{
 		// value state checking
 
 		[[nodiscard]] constexpr auto isInitialized() const -> bool {
-			return this->value_state == ValueState::NOT_APPLICABLE
-				|| this->value_state == ValueState::INIT;
+			return this->lifetime_state == LifetimeState::NOT_APPLICABLE
+				|| this->lifetime_state == LifetimeState::INIT;
 		}
 
 		[[nodiscard]] constexpr auto isUninitialized() const -> bool {

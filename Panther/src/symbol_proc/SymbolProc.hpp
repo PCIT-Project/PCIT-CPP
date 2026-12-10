@@ -1905,6 +1905,7 @@ namespace pcit::panther{
 
 				size_t num_members_of_initializing_are_uninit = 0;
 				size_t unsafe_expr_depth = 0;
+				size_t defer_depth = 0;
 
 				evo::SmallVector<std::optional<TypeInfo::ID>> param_type_to_check_if_is_copy{};
 				evo::SmallVector<sema::Param::ID> actual_variadic_params{};

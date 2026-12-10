@@ -698,7 +698,7 @@ namespace pcit::panther{
 				std::optional<pir::BasicBlock::ID> end_block;
 				bool is_loop;
 				evo::SmallVector<DeferItem> defers{};
-				std::unordered_map<ManagedLifetimeTarget, IsAlive> value_states;
+				std::unordered_map<ManagedLifetimeTarget, IsAlive> lifetime_states;
 
 				ScopeLevel() : label(), label_output_locations(), end_block(), is_loop(false) {}
 				ScopeLevel(

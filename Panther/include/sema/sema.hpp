@@ -293,7 +293,7 @@ namespace pcit::panther::sema{
 			FORWARDABLE,
 		};
 
-		enum class ValueState{
+		enum class LifetimeState{
 			NOT_APPLICABLE,
 			INIT,
 			INITIALIZING,
@@ -302,7 +302,7 @@ namespace pcit::panther::sema{
 		};
 		
 		ValueCategory valueCategory;
-		ValueState valueState;
+		LifetimeState valueState;
 		TypeInfo::ID typeID;
 		Expr expr;
 		bool isComptime;

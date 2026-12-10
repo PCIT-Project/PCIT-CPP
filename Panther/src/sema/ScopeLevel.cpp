@@ -528,30 +528,30 @@ namespace pcit::panther::sema{
 
 
 
-	auto ScopeLevel::addIdentValueState(ValueStateID value_state_id, ValueState state) -> void {
+	auto ScopeLevel::addIdentLifetimeState(LifetimeStateID lifetime_state_id, LifetimeState state) -> void {
 		evo::debugAssert(
-			state != ValueState::UNINIT_WITH_DEFAULT || value_state_id.is<ReturnParamAccessorValueStateID>(),
-			"Can only set ValueState::UNINIT_WITH_DEFAULT to a return param accessor value"
+			state != LifetimeState::UNINIT_WITH_DEFAULT || lifetime_state_id.is<ReturnParamAccessorLifetimeStateID>(),
+			"Can only set LifetimeState::UNINIT_WITH_DEFAULT to a return param accessor value"
 		);
 
-		const auto lock = std::scoped_lock(this->value_states_lock);
-		this->value_states.emplace(
-			value_state_id, ValueStateInfo(state, ValueStateInfo::DeclInfo())
+		const auto lock = std::scoped_lock(this->lifetime_states_lock);
+		this->lifetime_states.emplace(
+			lifetime_state_id, LifetimeStateInfo(state, LifetimeStateInfo::DeclInfo())
 		);
 	}
 
-	auto ScopeLevel::setIdentValueState(ValueStateID value_state_id, ValueState state, size_t this_scope_level_index)
+	auto ScopeLevel::setIdentLifetimeState(LifetimeStateID lifetime_state_id, LifetimeState state, size_t this_scope_level_index)
 	-> void {
-		const auto lock = std::scoped_lock(this->value_states_lock);
+		const auto lock = std::scoped_lock(this->lifetime_states_lock);
 
-		auto find = this->value_states.find(value_state_id);
+		auto find = this->lifetime_states.find(lifetime_state_id);
 
-		if(find == this->value_states.end()){
-			this->value_states.emplace(
-				value_state_id,
-				ValueStateInfo(
+		if(find == this->lifetime_states.end()){
+			this->lifetime_states.emplace(
+				lifetime_state_id,
+				LifetimeStateInfo(
 					state,
-					ValueStateInfo::ModifyInfo{.scope_level_index = this_scope_level_index, .num_sub_scopes = 0}
+					LifetimeStateInfo::ModifyInfo{.scope_level_index = this_scope_level_index, .num_sub_scopes = 0}
 				)
 			);
 
@@ -560,64 +560,64 @@ namespace pcit::panther::sema{
 		}
 	}
 
-	auto ScopeLevel::setIdentValueStateFromSubScope(
-		ValueStateID value_state_id, ValueState state, size_t scope_level_index_where_set
-	) -> evo::Expected<void, ValueStateID> {
-		const auto lock = std::scoped_lock(this->value_states_lock);
+	auto ScopeLevel::setIdentLifetimeStateFromSubScope(
+		LifetimeStateID lifetime_state_id, LifetimeState state, size_t scope_level_index_where_set
+	) -> evo::Expected<void, LifetimeStateID> {
+		const auto lock = std::scoped_lock(this->lifetime_states_lock);
 
-		auto find = this->value_states.find(value_state_id);
+		auto find = this->lifetime_states.find(lifetime_state_id);
 
-		if(find == this->value_states.end()){
-			this->value_states.emplace(
-				value_state_id,
-				ValueStateInfo(
+		if(find == this->lifetime_states.end()){
+			this->lifetime_states.emplace(
+				lifetime_state_id,
+				LifetimeStateInfo(
 					state,
-					ValueStateInfo::ModifyInfo{.scope_level_index = scope_level_index_where_set, .num_sub_scopes = 1}
+					LifetimeStateInfo::ModifyInfo{.scope_level_index = scope_level_index_where_set, .num_sub_scopes = 1}
 				)
 			);
-			return evo::Expected<void, ValueStateID>();
+			return evo::Expected<void, LifetimeStateID>();
 
 		}else{
-			if(find->second.info.is<ValueStateInfo::DeclInfo>()){
-				ValueStateInfo::DeclInfo& decl_info = find->second.info.as<ValueStateInfo::DeclInfo>();
+			if(find->second.info.is<LifetimeStateInfo::DeclInfo>()){
+				LifetimeStateInfo::DeclInfo& decl_info = find->second.info.as<LifetimeStateInfo::DeclInfo>();
 
 				if(decl_info.potential_state_change.has_value()){
 					if(state != *decl_info.potential_state_change){
-						return evo::Unexpected<ValueStateID>(value_state_id);
+						return evo::Unexpected<LifetimeStateID>(lifetime_state_id);
 					}
 
 					decl_info.num_sub_scopes += 1;
-					return evo::Expected<void, ValueStateID>();
+					return evo::Expected<void, LifetimeStateID>();
 
 				}else{
 					decl_info.potential_state_change = state;
 					decl_info.num_sub_scopes += 1;
-					return evo::Expected<void, ValueStateID>();
+					return evo::Expected<void, LifetimeStateID>();
 				}
 
 			}else{
-				evo::debugAssert(find->second.info.is<ValueStateInfo::ModifyInfo>(), "Unknown info kind");
+				evo::debugAssert(find->second.info.is<LifetimeStateInfo::ModifyInfo>(), "Unknown info kind");
 
 				if(state != find->second.state){
-					return evo::Unexpected<ValueStateID>(value_state_id);
+					return evo::Unexpected<LifetimeStateID>(lifetime_state_id);
 				}else{
-					find->second.info.as<ValueStateInfo::ModifyInfo>().num_sub_scopes += 1;
-					return evo::Expected<void, ValueStateID>();
+					find->second.info.as<LifetimeStateInfo::ModifyInfo>().num_sub_scopes += 1;
+					return evo::Expected<void, LifetimeStateID>();
 				}
 			}
 		}
 	}
 
-	auto ScopeLevel::getIdentValueState(ValueStateID value_state_id, size_t this_scope_level_index) const
-	-> std::optional<ValueState> {
-		const auto lock = std::scoped_lock(this->value_states_lock);
+	auto ScopeLevel::getIdentLifetimeState(LifetimeStateID lifetime_state_id, size_t this_scope_level_index) const
+	-> std::optional<LifetimeState> {
+		const auto lock = std::scoped_lock(this->lifetime_states_lock);
 
-		const auto find = this->value_states.find(value_state_id);
-		if(find == this->value_states.end()){ return std::nullopt; }
+		const auto find = this->lifetime_states.find(lifetime_state_id);
+		if(find == this->lifetime_states.end()){ return std::nullopt; }
 
 		if(
-			find->second.info.is<ValueStateInfo::ModifyInfo>()
-			&& find->second.info.as<ValueStateInfo::ModifyInfo>().isPotential(this_scope_level_index)
+			find->second.info.is<LifetimeStateInfo::ModifyInfo>()
+			&& find->second.info.as<LifetimeStateInfo::ModifyInfo>().isPotential(this_scope_level_index)
 		){
 			return std::nullopt;
 		}
@@ -626,19 +626,30 @@ namespace pcit::panther::sema{
 	}
 
 
-	auto ScopeLevel::getValueStateInfos() const
-	-> evo::IterRange<std::unordered_map<ValueStateID, ValueStateInfo>::const_iterator> {
-		return evo::IterRange<std::unordered_map<ValueStateID, ValueStateInfo>::const_iterator>(
-			this->value_states.cbegin(), this->value_states.cend()
+	auto ScopeLevel::getLifetimeStateInfos() const
+	-> evo::IterRange<std::unordered_map<LifetimeStateID, LifetimeStateInfo>::const_iterator> {
+		return evo::IterRange<std::unordered_map<LifetimeStateID, LifetimeStateInfo>::const_iterator>(
+			this->lifetime_states.cbegin(), this->lifetime_states.cend()
 		);
 	}
 
-	auto ScopeLevel::getValueStateInfos()
-	-> evo::IterRange<std::unordered_map<ValueStateID, ValueStateInfo>::iterator> {
-		return evo::IterRange<std::unordered_map<ValueStateID, ValueStateInfo>::iterator>(
-			this->value_states.begin(), this->value_states.end()
+	auto ScopeLevel::getLifetimeStateInfos()
+	-> evo::IterRange<std::unordered_map<LifetimeStateID, LifetimeStateInfo>::iterator> {
+		return evo::IterRange<std::unordered_map<LifetimeStateID, LifetimeStateInfo>::iterator>(
+			this->lifetime_states.begin(), this->lifetime_states.end()
 		);
 	}
+
+
+
+	auto ScopeLevel::addLifetimeStateOfValueInDefer(LifetimeStateID id, LifetimeState lifetime_state) -> void {
+		this->lifetime_states_of_value_in_defer.emplace_back(id, lifetime_state);
+	}
+
+	auto ScopeLevel::getLifetimeStateOfValuesInDefer() const -> evo::ArrayProxy<LifetimeStateOfValueInDefer> {
+		return this->lifetime_states_of_value_in_defer;
+	}
+
 
 
 

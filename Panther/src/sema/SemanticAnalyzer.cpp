@@ -5633,8 +5633,8 @@ namespace pcit::panther{
 					const sema::Param::ID actual_variadic_param_id =
 						this->context.sema_buffer.createParam(i + j, abi_index + j);
 
-					this->add_ident_value_state(
-						actual_variadic_param_id, sema::ScopeLevel::ValueState::INIT
+					this->add_ident_lifetime_state(
+						actual_variadic_param_id, sema::ScopeLevel::LifetimeState::INIT
 					);
 
 					this->symbol_proc.extra_info.as<SymbolProc::FuncInfo>().actual_variadic_params.emplace_back(
@@ -5647,7 +5647,7 @@ namespace pcit::panther{
 			}else{
 				const sema::Param::ID sema_param_id = this->context.sema_buffer.createParam(i, abi_index);
 				if(this->add_ident_to_scope(param_name, param, true, sema_param_id).isError()){ return Result::ERROR; }
-				this->add_ident_value_state(sema_param_id, sema::ScopeLevel::ValueState::INIT);
+				this->add_ident_lifetime_state(sema_param_id, sema::ScopeLevel::LifetimeState::INIT);
 			}
 		}
 
@@ -5681,8 +5681,9 @@ namespace pcit::panther{
 
 						if(current_func_name_token_kind == Token::Kind::KEYWORD_MOVE){
 							for(uint32_t j = 0; j < return_struct_type.memberVarsABI.size(); j+=1){
-								this->add_ident_value_state(
-									sema::SpecialMemberThisAccessorValueStateID(j), sema::ScopeLevel::ValueState::INIT
+								this->add_ident_lifetime_state(
+									sema::SpecialMemberThisAccessorLifetimeStateID(j),
+									sema::ScopeLevel::LifetimeState::INIT
 								);
 							}
 						}
@@ -5695,26 +5696,26 @@ namespace pcit::panther{
 
 						if(return_struct_type.memberVars.empty()) [[unlikely]] {
 							// mark the output param already initialized if has no members
-							this->add_ident_value_state(
-								created_return_param_id, sema::ScopeLevel::ValueState::INIT
+							this->add_ident_lifetime_state(
+								created_return_param_id, sema::ScopeLevel::LifetimeState::INIT
 							);
 							
 						}else{
-							this->add_ident_value_state(
-								created_return_param_id, sema::ScopeLevel::ValueState::INITIALIZING
+							this->add_ident_lifetime_state(
+								created_return_param_id, sema::ScopeLevel::LifetimeState::INITIALIZING
 							);
 
 							for(uint32_t j = 0; j < return_struct_type.memberVars.size(); j+=1){
 								if(return_struct_type.memberVars[j].defaultValue.has_value()){
-									this->add_ident_value_state(
-										sema::ReturnParamAccessorValueStateID(created_return_param_id, j),
-										sema::ScopeLevel::ValueState::UNINIT_WITH_DEFAULT
+									this->add_ident_lifetime_state(
+										sema::ReturnParamAccessorLifetimeStateID(created_return_param_id, j),
+										sema::ScopeLevel::LifetimeState::UNINIT_WITH_DEFAULT
 									);
 									
 								}else{
-									this->add_ident_value_state(
-										sema::ReturnParamAccessorValueStateID(created_return_param_id, j),
-										sema::ScopeLevel::ValueState::UNINIT
+									this->add_ident_lifetime_state(
+										sema::ReturnParamAccessorLifetimeStateID(created_return_param_id, j),
+										sema::ScopeLevel::LifetimeState::UNINIT
 									);
 								}
 							}
@@ -5724,8 +5725,8 @@ namespace pcit::panther{
 					} break;
 
 					default: {
-						this->add_ident_value_state(
-							created_return_param_id, sema::ScopeLevel::ValueState::UNINIT
+						this->add_ident_lifetime_state(
+							created_return_param_id, sema::ScopeLevel::LifetimeState::UNINIT
 						);
 					} break;
 				}
@@ -5739,8 +5740,8 @@ namespace pcit::panther{
 					this->context.getTypeManager().getStruct(this_type.baseTypeID().structID());
 
 				for(uint32_t i = 0; i < this_struct_type.memberVarsABI.size(); i+=1){
-					this->add_ident_value_state(
-						sema::SpecialMemberThisAccessorValueStateID(i), sema::ScopeLevel::ValueState::INIT
+					this->add_ident_lifetime_state(
+						sema::SpecialMemberThisAccessorLifetimeStateID(i), sema::ScopeLevel::LifetimeState::INIT
 					);
 				}
 			}
@@ -5768,8 +5769,8 @@ namespace pcit::panther{
 					return Result::ERROR;
 				}
 
-				this->add_ident_value_state(
-					created_error_return_param_id, sema::ScopeLevel::ValueState::UNINIT
+				this->add_ident_lifetime_state(
+					created_error_return_param_id, sema::ScopeLevel::LifetimeState::UNINIT
 				);
 			}
 		}
@@ -7157,14 +7158,14 @@ namespace pcit::panther{
 
 			if(instr.var_def.kind != AST::VarDef::Kind::DEF){
 				if(value_term_info.value_category == TermInfo::ValueCategory::INITIALIZER){
-					this->add_ident_value_state(new_sema_var, sema::ScopeLevel::ValueState::UNINIT);
+					this->add_ident_lifetime_state(new_sema_var, sema::ScopeLevel::LifetimeState::UNINIT);
 				}else{
-					this->add_ident_value_state(new_sema_var, sema::ScopeLevel::ValueState::INIT);
+					this->add_ident_lifetime_state(new_sema_var, sema::ScopeLevel::LifetimeState::INIT);
 				}
 
 				if(type_id.has_value() && this->context.getTypeManager().getTypeInfo(*type_id).isUninitPointer()){
-					this->add_ident_value_state(
-						sema::UninitPtrLocalVar(new_sema_var), sema::ScopeLevel::ValueState::UNINIT
+					this->add_ident_lifetime_state(
+						sema::UninitPtrLocalVar(new_sema_var), sema::ScopeLevel::LifetimeState::UNINIT
 					);
 				}
 			}
@@ -7280,10 +7281,17 @@ namespace pcit::panther{
 		for(size_t i = this->scope.size() - 1; const sema::ScopeLevel::ID& target_scope_level_id : this->scope){
 			EVO_DEFER([&](){ i -= 1; });
 
-			if(i == this->scope.getCurrentEncapsulatingSymbolIndex()){ break; }
 
 			const sema::ScopeLevel& target_scope_level = 
 				this->context.sema_buffer.getScopeManager().getLevel(target_scope_level_id);
+
+			if(this->check_lifetime_state_of_values_in_defer_for_scope_level(
+				target_scope_level, this->get_location(instr.return_stmt)
+			).isError()){
+				return Result::ERROR;
+			}
+
+			if(i == this->scope.getCurrentEncapsulatingSymbolIndex()){ break; }
 
 			if(target_scope_level.isDeferMainScope()){
 				this->emit_error(
@@ -7292,7 +7300,11 @@ namespace pcit::panther{
 				);
 				return Result::ERROR;
 			}
+
 		}
+
+
+
 
 		const sema::Func& current_func = this->get_current_func();
 		const BaseType::Function& current_func_type = this->context.getTypeManager().getFunction(current_func.typeID);
@@ -7383,8 +7395,10 @@ namespace pcit::panther{
 						this->context.getTypeManager().getStruct(return_type.baseTypeID().structID());
 
 					for(size_t member_i = 0; member_i < return_struct_type.memberVars.size(); member_i+=1){
-						if(this->ident_value_state_is_uninit_with_default(
-							sema::ReturnParamAccessorValueStateID(*func_info.constructor_ret_param, uint32_t(member_i))
+						if(this->ident_lifetime_state_is_uninit_with_default(
+							sema::ReturnParamAccessorLifetimeStateID(
+								*func_info.constructor_ret_param, uint32_t(member_i)
+							)
 						)){
 							func_info.num_members_of_initializing_are_uninit -= 1;
 
@@ -7403,8 +7417,8 @@ namespace pcit::panther{
 					}
 
 					if(func_info.num_members_of_initializing_are_uninit == 0){
-						this->set_ident_value_state(
-							*func_info.constructor_ret_param, sema::ScopeLevel::ValueState::INIT
+						this->set_ident_lifetime_state(
+							*func_info.constructor_ret_param, sema::ScopeLevel::LifetimeState::INIT
 						);
 						
 					}else{
@@ -7431,12 +7445,15 @@ namespace pcit::panther{
 
 			// check that all named returns are initialized
 			auto infos = evo::SmallVector<Diagnostic::Info>();
-			for(const auto [value_state_id, value_state_info] : this->get_current_scope_level().getValueStateInfos()){
-				if(value_state_info.info.is<sema::ScopeLevel::ValueStateInfo::ModifyInfo>()){ continue; }
-				if(value_state_info.state == sema::ScopeLevel::ValueState::INIT){ continue; }
-				if(value_state_id.is<sema::ReturnParam::ID>() == false){ continue; }
+			for(
+				const auto [lifetime_state_id, lifetime_state_info]
+				: this->get_current_scope_level().getLifetimeStateInfos()
+			){
+				if(lifetime_state_info.info.is<sema::ScopeLevel::LifetimeStateInfo::ModifyInfo>()){ continue; }
+				if(lifetime_state_info.state == sema::ScopeLevel::LifetimeState::INIT){ continue; }
+				if(lifetime_state_id.is<sema::ReturnParam::ID>() == false){ continue; }
 
-				infos.emplace_back("This one:", this->get_location(value_state_id.as<sema::ReturnParam::ID>()));
+				infos.emplace_back("This one:", this->get_location(lifetime_state_id.as<sema::ReturnParam::ID>()));
 			}
 
 			if(infos.empty() == false){
@@ -7479,6 +7496,13 @@ namespace pcit::panther{
 			}
 
 			scope_level = &this->context.sema_buffer.getScopeManager().getLevel(target_scope_level_id);
+
+			if(this->check_lifetime_state_of_values_in_defer_for_scope_level(
+				*scope_level, this->get_location(instr.return_stmt)
+			).isError()){
+				return Result::ERROR;
+			}
+
 			if(scope_level->hasLabel() == false){ continue; }
 		
 			const std::string_view scope_label = this->source.getTokenBuffer()[scope_level->getLabel()].getString();
@@ -7555,12 +7579,15 @@ namespace pcit::panther{
 
 			// check that all named returns are initialized
 			auto infos = evo::SmallVector<Diagnostic::Info>();
-			for(const auto [value_state_id, value_state_info] : this->get_current_scope_level().getValueStateInfos()){
-				if(value_state_info.info.is<sema::ScopeLevel::ValueStateInfo::ModifyInfo>()){ continue; }
-				if(value_state_info.state == sema::ScopeLevel::ValueState::INIT){ continue; }
-				if(value_state_id.is<sema::BlockExprOutput::ID>() == false){ continue; }
+			for(
+				const auto [lifetime_state_id, lifetime_state_info]
+				: this->get_current_scope_level().getLifetimeStateInfos()
+			){
+				if(lifetime_state_info.info.is<sema::ScopeLevel::LifetimeStateInfo::ModifyInfo>()){ continue; }
+				if(lifetime_state_info.state == sema::ScopeLevel::LifetimeState::INIT){ continue; }
+				if(lifetime_state_id.is<sema::BlockExprOutput::ID>() == false){ continue; }
 
-				infos.emplace_back("This one:", this->get_location(value_state_id.as<sema::BlockExprOutput::ID>()));
+				infos.emplace_back("This one:", this->get_location(lifetime_state_id.as<sema::BlockExprOutput::ID>()));
 			}
 
 			if(infos.empty() == false){
@@ -7591,10 +7618,16 @@ namespace pcit::panther{
 		for(size_t i = this->scope.size() - 1; const sema::ScopeLevel::ID& target_scope_level_id : this->scope){
 			EVO_DEFER([&](){ i -= 1; });
 
-			if(i == this->scope.getCurrentEncapsulatingSymbolIndex()){ break; }
-
 			const sema::ScopeLevel& target_scope_level = 
 				this->context.sema_buffer.getScopeManager().getLevel(target_scope_level_id);
+
+			if(this->check_lifetime_state_of_values_in_defer_for_scope_level(
+				target_scope_level, this->get_location(instr.error_stmt)
+			).isError()){
+				return Result::ERROR;
+			}
+
+			if(i == this->scope.getCurrentEncapsulatingSymbolIndex()){ break; }
 
 			if(target_scope_level.isDeferMainScope()){
 				this->emit_error("Error statements are not allowed in [defer]/[errorDefer] blocks", instr.error_stmt);
@@ -7668,12 +7701,15 @@ namespace pcit::panther{
 
 			// check that all named returns are initialized
 			auto infos = evo::SmallVector<Diagnostic::Info>();
-			for(const auto [value_state_id, value_state_info] : this->get_current_scope_level().getValueStateInfos()){
-				if(value_state_info.info.is<sema::ScopeLevel::ValueStateInfo::ModifyInfo>()){ continue; }
-				if(value_state_info.state == sema::ScopeLevel::ValueState::INIT){ continue; }
-				if(value_state_id.is<sema::ErrorReturnParam::ID>() == false){ continue; }
+			for(
+				const auto [lifetime_state_id, lifetime_state_info]
+				: this->get_current_scope_level().getLifetimeStateInfos()
+			){
+				if(lifetime_state_info.info.is<sema::ScopeLevel::LifetimeStateInfo::ModifyInfo>()){ continue; }
+				if(lifetime_state_info.state == sema::ScopeLevel::LifetimeState::INIT){ continue; }
+				if(lifetime_state_id.is<sema::ErrorReturnParam::ID>() == false){ continue; }
 
-				infos.emplace_back("This one:", this->get_location(value_state_id.as<sema::ErrorReturnParam::ID>()));
+				infos.emplace_back("This one:", this->get_location(lifetime_state_id.as<sema::ErrorReturnParam::ID>()));
 			}
 
 			if(infos.empty() == false){
@@ -7750,6 +7786,13 @@ namespace pcit::panther{
 
 				const sema::ScopeLevel& scope_level =
 					this->context.sema_buffer.getScopeManager().getLevel(target_scope_level_id);
+
+				if(this->check_lifetime_state_of_values_in_defer_for_scope_level(
+					scope_level, this->get_location(instr.break_stmt)
+				).isError()){
+					return Result::ERROR;
+				}
+
 				if(scope_level.hasLabel() == false){ continue; }
 			
 				const std::string_view scope_label = this->source.getTokenBuffer()[scope_level.getLabel()].getString();
@@ -7838,6 +7881,13 @@ namespace pcit::panther{
 
 				const sema::ScopeLevel& scope_level =
 					this->context.sema_buffer.getScopeManager().getLevel(target_scope_level_id);
+
+				if(this->check_lifetime_state_of_values_in_defer_for_scope_level(
+					scope_level, this->get_location(instr.continue_stmt)
+				).isError()){
+					return Result::ERROR;
+				}
+
 				if(scope_level.hasLabel() == false){ continue; }
 			
 				const std::string_view scope_label = this->source.getTokenBuffer()[scope_level.getLabel()].getString();
@@ -7893,30 +7943,30 @@ namespace pcit::panther{
 	auto SemanticAnalyzer::instr_delete(const Instruction::Delete& instr) -> Result {
 		const TermInfo& target = this->get_term_info(instr.delete_expr);
 
-		switch(target.value_state){
-			case TermInfo::ValueState::NOT_APPLICABLE: {
+		switch(target.lifetime_state){
+			case TermInfo::LifetimeState::NOT_APPLICABLE: {
 				// do nothing, correct
 			} break;
 
-			case TermInfo::ValueState::INIT: {
+			case TermInfo::LifetimeState::INIT: {
 				// do nothing, correct
 			} break;
 
-			case TermInfo::ValueState::INITIALIZING: {
+			case TermInfo::LifetimeState::INITIALIZING: {
 				this->emit_error(
 					"Argument of [delete] statement is invalid as it isn't fully initialized", instr.delete_stmt.value
 				);
 				return Result::ERROR;
 			} break;
 
-			case TermInfo::ValueState::UNINIT: {
+			case TermInfo::LifetimeState::UNINIT: {
 				this->emit_error(
 					"Argument of [delete] statement is invalid as it is uninitialized", instr.delete_stmt.value
 				);
 				return Result::ERROR;
 			} break;
 
-			case TermInfo::ValueState::MOVED_FROM: {
+			case TermInfo::LifetimeState::MOVED_FROM: {
 				if(this->get_current_scope_level().warn_context.deleteMovedFromExpr){
 					this->emit_warning("Argument of [delete] statement was moved-from", instr.delete_stmt.value);
 				}
@@ -7996,8 +8046,8 @@ namespace pcit::panther{
 			)
 		);
 
-		if(this->set_ident_value_state_if_needed(
-			target.getExpr(), sema::ScopeLevel::ValueState::UNINIT, instr.delete_stmt
+		if(this->set_ident_lifetime_state_if_needed(
+			target.getExpr(), sema::ScopeLevel::LifetimeState::UNINIT, instr.delete_stmt
 		).isError()){
 			return Result::ERROR;
 		}
@@ -8015,7 +8065,10 @@ namespace pcit::panther{
 	auto SemanticAnalyzer::instr_begin_cond(const Instruction::BeginCond& instr) -> Result {
 		TermInfo& cond = this->get_term_info(instr.cond_expr);
 
-		if(cond.value_state != TermInfo::ValueState::INIT && cond.value_state != TermInfo::ValueState::NOT_APPLICABLE){
+		if(
+			cond.lifetime_state != TermInfo::LifetimeState::INIT
+			&& cond.lifetime_state != TermInfo::LifetimeState::NOT_APPLICABLE
+		){
 			this->emit_error("Condition in [if] conditional must be initialized", instr.conditional.cond);
 			return Result::ERROR;
 		}
@@ -8266,8 +8319,8 @@ namespace pcit::panther{
 		TermInfo& cond_term_info = this->get_term_info(instr.cond_expr);
 
 		if(
-			cond_term_info.value_state != TermInfo::ValueState::INIT
-			&& cond_term_info.value_state != TermInfo::ValueState::NOT_APPLICABLE
+			cond_term_info.lifetime_state != TermInfo::LifetimeState::INIT
+			&& cond_term_info.lifetime_state != TermInfo::LifetimeState::NOT_APPLICABLE
 		){
 			this->emit_error("Condition in [while] loop must be initialized", instr.while_stmt.cond);
 			return Result::ERROR;
@@ -8469,8 +8522,8 @@ namespace pcit::panther{
 			const TermInfo& iterable = this->get_term_info(iterable_id);
 
 			if(
-				iterable.value_state != TermInfo::ValueState::INIT
-				&& iterable.value_state != TermInfo::ValueState::NOT_APPLICABLE
+				iterable.lifetime_state != TermInfo::LifetimeState::INIT
+				&& iterable.lifetime_state != TermInfo::LifetimeState::NOT_APPLICABLE
 			){
 				this->emit_error("Iterable in [for] loop must be initialized", instr.for_stmt.iterables[i]);
 				return Result::ERROR;
@@ -9255,27 +9308,27 @@ namespace pcit::panther{
 				return Result::ERROR;
 			}
 
-			switch(this->get_ident_value_state(sema_param_id)){
-				case TermInfo::ValueState::NOT_APPLICABLE: {
-					evo::debugFatalBreak("Shouldn't be possible to be not applicable value state");
+			switch(this->get_ident_lifetime_state(sema_param_id)){
+				case TermInfo::LifetimeState::NOT_APPLICABLE: {
+					evo::debugFatalBreak("Shouldn't be possible to be not applicable lifetime state");
 				} break;
 
-				case TermInfo::ValueState::INIT: {
+				case TermInfo::LifetimeState::INIT: {
 					// do nothing
 				} break;
 
-				case TermInfo::ValueState::INITIALIZING: {
+				case TermInfo::LifetimeState::INITIALIZING: {
 					evo::debugFatalBreak("Shouldn't be possible to be initializing");
 				} break;
 
-				case TermInfo::ValueState::UNINIT: {
+				case TermInfo::LifetimeState::UNINIT: {
 					this->emit_error(
 						std::format("Variadic parameter index {} was uninitialized", i), for_param_ident_token_id
 					);
 					return Result::ERROR;
 				} break;
 
-				case TermInfo::ValueState::MOVED_FROM: {
+				case TermInfo::LifetimeState::MOVED_FROM: {
 					this->emit_error(
 						std::format("Variadic parameter index {} was moved from", i), for_param_ident_token_id
 					);
@@ -9876,14 +9929,18 @@ namespace pcit::panther{
 		this->push_scope_level(&sema_defer.block);
 
 		this->get_current_scope_level().setIsDeferMainScope();
+		this->symbol_proc.extra_info.as<SymbolProc::FuncInfo>().defer_depth += 1;
 
 		return Result::SUCCESS;
 	}
 
 
 	auto SemanticAnalyzer::instr_end_defer(const Instruction::EndDefer& instr) -> Result {
+		this->symbol_proc.extra_info.as<SymbolProc::FuncInfo>().defer_depth -= 1;
+
 		if(this->pop_scope_level().isError()){ return Result::ERROR; }
 		if(this->end_sub_scopes(this->get_location(instr.close_brace)).isError()){ return Result::ERROR; }
+
 		return Result::SUCCESS;
 	}
 
@@ -10098,8 +10155,8 @@ namespace pcit::panther{
 							this->context.getTypeManager().getStruct(return_type.baseTypeID().structID());
 
 						for(size_t member_i = 0; member_i < return_struct_type.memberVars.size(); member_i+=1){
-							if(this->ident_value_state_is_uninit_with_default(
-								sema::ReturnParamAccessorValueStateID(
+							if(this->ident_lifetime_state_is_uninit_with_default(
+								sema::ReturnParamAccessorLifetimeStateID(
 									*func_info.constructor_ret_param, uint32_t(member_i)
 								)
 							)){
@@ -10120,8 +10177,8 @@ namespace pcit::panther{
 						}
 
 						if(func_info.num_members_of_initializing_are_uninit == 0){
-							this->set_ident_value_state(
-								*func_info.constructor_ret_param, sema::ScopeLevel::ValueState::INIT
+							this->set_ident_lifetime_state(
+								*func_info.constructor_ret_param, sema::ScopeLevel::LifetimeState::INIT
 							);
 							
 						}else{
@@ -10137,7 +10194,9 @@ namespace pcit::panther{
 									"Not all members of the output are initialized",
 									instr.func_call,
 									Diagnostic::Info(
-										std::format("Missing {} members", func_info.num_members_of_initializing_are_uninit)
+										std::format(
+											"Missing {} members", func_info.num_members_of_initializing_are_uninit
+										)
 									)
 								);
 							}
@@ -10264,7 +10323,7 @@ namespace pcit::panther{
 			return Result::ERROR;
 		}
 
-		if(lhs.is_const() && lhs.value_state != TermInfo::ValueState::UNINIT){
+		if(lhs.is_const() && lhs.lifetime_state != TermInfo::LifetimeState::UNINIT){
 			this->emit_error("LHS of assignment must be mutable", instr.infix.lhs);
 			return Result::ERROR;
 		}
@@ -10300,7 +10359,7 @@ namespace pcit::panther{
 			}
 
 
-			if(this->set_assigment_value_state(lhs, instr.infix).isError()){ return Result::ERROR; }
+			if(this->set_assigment_lifetime_state(lhs, instr.infix).isError()){ return Result::ERROR; }
 
 			this->get_current_scope_level().stmtBlock().emplace_back(
 				this->context.sema_buffer.createAssign(
@@ -10410,7 +10469,7 @@ namespace pcit::panther{
 			return Result::ERROR;
 		}
 
-		if(lhs.is_const() && lhs.value_state != TermInfo::ValueState::UNINIT){
+		if(lhs.is_const() && lhs.lifetime_state != TermInfo::LifetimeState::UNINIT){
 			this->emit_error("LHS of assignment must be mutable", instr.infix.lhs);
 			return Result::ERROR;
 		}
@@ -10474,7 +10533,7 @@ namespace pcit::panther{
 						}
 
 
-						if(this->set_assigment_value_state(lhs, instr.infix).isError()){ return Result::ERROR; }
+						if(this->set_assigment_lifetime_state(lhs, instr.infix).isError()){ return Result::ERROR; }
 
 						this->get_current_scope_level().stmtBlock().emplace_back(
 							this->context.sema_buffer.createAssign(
@@ -10494,7 +10553,7 @@ namespace pcit::panther{
 		if(decayed_target_type_info.qualifiers().empty() == false){
 			if(decayed_target_type_info.isOptional()){
 				if(instr.args.empty()){
-					if(this->set_assigment_value_state(lhs, instr.infix).isError()){ return Result::ERROR; }
+					if(this->set_assigment_lifetime_state(lhs, instr.infix).isError()){ return Result::ERROR; }
 
 					this->get_current_scope_level().stmtBlock().emplace_back(
 						this->context.sema_buffer.createAssign(
@@ -10526,7 +10585,7 @@ namespace pcit::panther{
 					}
 
 
-					if(this->set_assigment_value_state(lhs, instr.infix).isError()){ return Result::ERROR; }
+					if(this->set_assigment_lifetime_state(lhs, instr.infix).isError()){ return Result::ERROR; }
 
 					if(arg.value_category == TermInfo::ValueCategory::NULL_VALUE){
 						this->get_current_scope_level().stmtBlock().emplace_back(
@@ -10605,8 +10664,9 @@ namespace pcit::panther{
 		switch(decayed_target_type_info.baseTypeID().kind()){
 			case BaseType::Kind::PRIMITIVE: {
 				if(instr.args.empty()){
-					const BaseType::Primitive& primitive =
-						this->context.getTypeManager().getPrimitive(decayed_target_type_info.baseTypeID().primitiveID());
+					const BaseType::Primitive& primitive = this->context.getTypeManager().getPrimitive(
+						decayed_target_type_info.baseTypeID().primitiveID()
+					);
 
 					if(primitive.kind() == Token::Kind::TYPE_RAWPTR || primitive.kind() == Token::Kind::TYPE_TYPEID){
 						this->emit_error("No matching operator [new] overload for this type", ast_new.type);
@@ -10614,7 +10674,7 @@ namespace pcit::panther{
 					}
 
 
-					if(this->set_assigment_value_state(lhs, instr.infix).isError()){ return Result::ERROR; }
+					if(this->set_assigment_lifetime_state(lhs, instr.infix).isError()){ return Result::ERROR; }
 
 
 					this->get_current_scope_level().stmtBlock().emplace_back(
@@ -10650,7 +10710,7 @@ namespace pcit::panther{
 						return Result::ERROR;
 					}
 
-					if(this->set_assigment_value_state(lhs, instr.infix).isError()){ return Result::ERROR; }
+					if(this->set_assigment_lifetime_state(lhs, instr.infix).isError()){ return Result::ERROR; }
 
 
 					this->get_current_scope_level().stmtBlock().emplace_back(
@@ -10695,7 +10755,7 @@ namespace pcit::panther{
 					return Result::ERROR;	
 				}
 
-				if(this->set_assigment_value_state(lhs, instr.infix).isError()){ return Result::ERROR; }
+				if(this->set_assigment_lifetime_state(lhs, instr.infix).isError()){ return Result::ERROR; }
 
 				this->get_current_scope_level().stmtBlock().emplace_back(
 					this->context.sema_buffer.createAssign(
@@ -10714,7 +10774,7 @@ namespace pcit::panther{
 
 			case BaseType::Kind::ARRAY_REF: {
 				if(instr.args.empty()){
-					if(this->set_assigment_value_state(lhs, instr.infix).isError()){ return Result::ERROR; }
+					if(this->set_assigment_lifetime_state(lhs, instr.infix).isError()){ return Result::ERROR; }
 
 					this->get_current_scope_level().stmtBlock().emplace_back(
 						this->context.sema_buffer.createAssign(
@@ -10817,7 +10877,7 @@ namespace pcit::panther{
 					i += 1;
 				}
 
-				if(this->set_assigment_value_state(lhs, instr.infix).isError()){ return Result::ERROR; }
+				if(this->set_assigment_lifetime_state(lhs, instr.infix).isError()){ return Result::ERROR; }
 
 				this->get_current_scope_level().stmtBlock().emplace_back(
 					this->context.sema_buffer.createAssign(
@@ -10852,8 +10912,8 @@ namespace pcit::panther{
 					if(target_struct.newInitOverloads.empty()){
 						if(target_struct.isTriviallyDefaultInitializable && instr.args.empty()){
 							if(lhs.isUninitialized()){
-								if(this->set_ident_value_state_if_needed(
-									lhs.getExpr(), sema::ScopeLevel::ValueState::INIT, instr.infix.rhs
+								if(this->set_ident_lifetime_state_if_needed(
+									lhs.getExpr(), sema::ScopeLevel::LifetimeState::INIT, instr.infix.rhs
 								).isError()){
 									return Result::ERROR;
 								}
@@ -11073,7 +11133,7 @@ namespace pcit::panther{
 				}
 
 
-				if(this->set_assigment_value_state(lhs, instr.infix).isError()){ return Result::ERROR; }
+				if(this->set_assigment_lifetime_state(lhs, instr.infix).isError()){ return Result::ERROR; }
 
 				const sema::FuncCall::ID created_func_call_id = this->context.sema_buffer.createFuncCall(
 					selected_func_id, std::move(output_args), this->get_sema_location(instr.infix)
@@ -11133,7 +11193,7 @@ namespace pcit::panther{
 					return Result::ERROR;	
 				}
 
-				if(this->set_assigment_value_state(lhs, instr.infix).isError()){ return Result::ERROR; }
+				if(this->set_assigment_lifetime_state(lhs, instr.infix).isError()){ return Result::ERROR; }
 
 
 				this->get_current_scope_level().stmtBlock().emplace_back(
@@ -11169,7 +11229,7 @@ namespace pcit::panther{
 					return Result::ERROR;	
 				}
 
-				if(this->set_assigment_value_state(lhs, instr.infix).isError()){ return Result::ERROR; }
+				if(this->set_assigment_lifetime_state(lhs, instr.infix).isError()){ return Result::ERROR; }
 
 
 				this->get_current_scope_level().stmtBlock().emplace_back(
@@ -11275,7 +11335,7 @@ namespace pcit::panther{
 			return Result::ERROR;
 		}
 
-		if(lhs.is_const() && lhs.value_state != TermInfo::ValueState::UNINIT){
+		if(lhs.is_const() && lhs.lifetime_state != TermInfo::LifetimeState::UNINIT){
 			this->emit_error("LHS of assignment must be mutable", instr.infix.lhs);
 			return Result::ERROR;
 		}
@@ -11345,8 +11405,8 @@ namespace pcit::panther{
 
 
 		if(
-			target.value_state != TermInfo::ValueState::INIT
-			&& target.value_state != TermInfo::ValueState::NOT_APPLICABLE
+			target.lifetime_state != TermInfo::LifetimeState::INIT
+			&& target.lifetime_state != TermInfo::LifetimeState::NOT_APPLICABLE
 		){
 			this->emit_error(
 				"Argument of operator [copy] must be initialized",
@@ -11362,7 +11422,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			false,
 			false,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			target.type_id,
 			sema::Expr(
 				this->context.sema_buffer.createCopy(
@@ -11411,7 +11471,7 @@ namespace pcit::panther{
 				return Result::ERROR;
 			}
 
-			if(this->set_assigment_value_state(lhs, instr.infix).isError()){ return Result::ERROR; }
+			if(this->set_assigment_lifetime_state(lhs, instr.infix).isError()){ return Result::ERROR; }
 
 		}else{
 			if(this->get_special_member_call_dependents<SpecialMemberKind::COPY_ASSIGN, true>(
@@ -11452,7 +11512,7 @@ namespace pcit::panther{
 			return Result::ERROR;
 		}
 
-		if(lhs.is_const() && lhs.value_state != TermInfo::ValueState::UNINIT){
+		if(lhs.is_const() && lhs.lifetime_state != TermInfo::LifetimeState::UNINIT){
 			this->emit_error("LHS of assignment must be mutable", instr.infix.lhs);
 			return Result::ERROR;
 		}
@@ -11539,12 +11599,12 @@ namespace pcit::panther{
 		}
 
 
-		switch(target.value_state){
-			case TermInfo::ValueState::NOT_APPLICABLE: case TermInfo::ValueState::INIT: {
+		switch(target.lifetime_state){
+			case TermInfo::LifetimeState::NOT_APPLICABLE: case TermInfo::LifetimeState::INIT: {
 				// do nothing...
 			} break;
 
-			case TermInfo::ValueState::INITIALIZING: case TermInfo::ValueState::UNINIT: {
+			case TermInfo::LifetimeState::INITIALIZING: case TermInfo::LifetimeState::UNINIT: {
 				this->emit_error(
 					"Argument of operator [move] must be initialized",
 					this->source.getASTBuffer().getPrefix(instr.infix.rhs).rhs
@@ -11552,7 +11612,7 @@ namespace pcit::panther{
 				return Result::ERROR;
 			} break;
 
-			case TermInfo::ValueState::MOVED_FROM: {
+			case TermInfo::LifetimeState::MOVED_FROM: {
 				this->emit_error(
 					"Argument of operator [move] must be initialized",
 					this->source.getASTBuffer().getPrefix(instr.infix.rhs).rhs,
@@ -11569,7 +11629,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			false,
 			false,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			target.type_id,
 			sema::Expr(
 				this->context.sema_buffer.createMove(
@@ -11669,7 +11729,7 @@ namespace pcit::panther{
 				return Result::ERROR;
 			}
 
-			if(this->set_assigment_value_state(lhs, instr.infix).isError()){ return Result::ERROR; }
+			if(this->set_assigment_lifetime_state(lhs, instr.infix).isError()){ return Result::ERROR; }
 
 		}else{
 			if(this->get_special_member_call_dependents<SpecialMemberKind::MOVE_ASSIGN, true>(
@@ -11688,9 +11748,9 @@ namespace pcit::panther{
 			)
 		);
 
-		if(target.value_state == TermInfo::ValueState::INIT){
-			if(this->set_ident_value_state_if_needed(
-				target.getExpr(), sema::ScopeLevel::ValueState::MOVED_FROM, instr.infix.rhs
+		if(target.lifetime_state == TermInfo::LifetimeState::INIT){
+			if(this->set_ident_lifetime_state_if_needed(
+				target.getExpr(), sema::ScopeLevel::LifetimeState::MOVED_FROM, instr.infix.rhs
 			).isError()){
 				return Result::ERROR;
 			}
@@ -11710,7 +11770,7 @@ namespace pcit::panther{
 			return Result::ERROR;
 		}
 
-		if(lhs.is_const() && lhs.value_state != TermInfo::ValueState::UNINIT){
+		if(lhs.is_const() && lhs.lifetime_state != TermInfo::LifetimeState::UNINIT){
 			this->emit_error("LHS of assignment must be mutable", instr.infix.lhs);
 			return Result::ERROR;
 		}
@@ -11725,8 +11785,8 @@ namespace pcit::panther{
 		bool is_initialization = false;
 
 		if(lhs.isUninitialized()){
-			if(this->set_ident_value_state_if_needed(
-				lhs.getExpr(), sema::ScopeLevel::ValueState::INIT, instr.infix
+			if(this->set_ident_lifetime_state_if_needed(
+				lhs.getExpr(), sema::ScopeLevel::LifetimeState::INIT, instr.infix
 			).isError()){
 				return Result::ERROR;
 			}
@@ -11809,20 +11869,20 @@ namespace pcit::panther{
 		}
 
 
-		switch(target.value_state){
-			case TermInfo::ValueState::NOT_APPLICABLE: {
+		switch(target.lifetime_state){
+			case TermInfo::LifetimeState::NOT_APPLICABLE: {
 				// do nothing...
 			} break;
 
-			case TermInfo::ValueState::INIT: {
-				if(this->set_ident_value_state_if_needed(
-					target.getExpr(), sema::ScopeLevel::ValueState::MOVED_FROM, instr.infix.rhs
+			case TermInfo::LifetimeState::INIT: {
+				if(this->set_ident_lifetime_state_if_needed(
+					target.getExpr(), sema::ScopeLevel::LifetimeState::MOVED_FROM, instr.infix.rhs
 				).isError()){
 					return Result::ERROR;
 				}
 			} break;
 
-			case TermInfo::ValueState::INITIALIZING: case TermInfo::ValueState::UNINIT: {
+			case TermInfo::LifetimeState::INITIALIZING: case TermInfo::LifetimeState::UNINIT: {
 				this->emit_error(
 					"Argument of operator [forward] must be initialized",
 					this->source.getASTBuffer().getInfix(instr.infix.rhs).rhs
@@ -11830,7 +11890,7 @@ namespace pcit::panther{
 				return Result::ERROR;
 			} break;
 
-			case TermInfo::ValueState::MOVED_FROM: {
+			case TermInfo::LifetimeState::MOVED_FROM: {
 				this->emit_error(
 					"Argument of operator [forward] must be initialized",
 					this->source.getASTBuffer().getInfix(instr.infix.rhs).rhs,
@@ -11846,7 +11906,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			false,
 			false,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			target.type_id,
 			sema::Expr(
 				this->context.sema_buffer.createForward(
@@ -11941,7 +12001,7 @@ namespace pcit::panther{
 				return Result::ERROR;
 			}
 
-			if(target.is_const() && target.value_state != TermInfo::ValueState::UNINIT){
+			if(target.is_const() && target.lifetime_state != TermInfo::LifetimeState::UNINIT){
 				this->emit_error("LHS of assignment must be mutable", instr.multi_assign.assigns[i]);
 				return Result::ERROR;
 			}
@@ -11960,8 +12020,8 @@ namespace pcit::panther{
 			targets.emplace_back(target.getExpr());
 
 			if(target.isUninitialized()){
-				if(this->set_ident_value_state_if_needed(
-					target.getExpr(), sema::ScopeLevel::ValueState::INIT, instr.multi_assign.assigns[i]
+				if(this->set_ident_lifetime_state_if_needed(
+					target.getExpr(), sema::ScopeLevel::LifetimeState::INIT, instr.multi_assign.assigns[i]
 				).isError()){
 					return Result::ERROR;
 				}
@@ -12354,7 +12414,7 @@ namespace pcit::panther{
 				return Result::ERROR;
 			}
 
-			this->add_ident_value_state(except_param_id, sema::ScopeLevel::ValueState::INIT);
+			this->add_ident_lifetime_state(except_param_id, sema::ScopeLevel::LifetimeState::INIT);
 		}
 
 		if(this->add_deduced_terms_to_scope(deduced_terms).isError()){ return Result::ERROR; }
@@ -12897,7 +12957,7 @@ namespace pcit::panther{
 							TermInfo::ValueCategory::EPHEMERAL,
 							true,
 							true,
-							TermInfo::ValueState::NOT_APPLICABLE,
+							TermInfo::LifetimeState::NOT_APPLICABLE,
 							TypeManager::getTypeBool(),
 							sema::Expr(
 								this->context.sema_buffer.createBoolValue(
@@ -12949,7 +13009,7 @@ namespace pcit::panther{
 							TermInfo::ValueCategory::EPHEMERAL,
 							true,
 							true,
-							TermInfo::ValueState::NOT_APPLICABLE,
+							TermInfo::LifetimeState::NOT_APPLICABLE,
 							TypeManager::getTypeStringRef(),
 							sema::Expr(
 								this->context.sema_buffer.createInitArrayRef(
@@ -12982,7 +13042,7 @@ namespace pcit::panther{
 							TermInfo::ValueCategory::EPHEMERAL,
 							true,
 							true,
-							TermInfo::ValueState::NOT_APPLICABLE,
+							TermInfo::LifetimeState::NOT_APPLICABLE,
 							TypeManager::getTypeStringRef(),
 							sema::Expr(
 								this->context.sema_buffer.createInitArrayRef(
@@ -13017,7 +13077,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::EPHEMERAL,
 						IS_COMPTIME,
 						IS_COMPTIME,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						selected_func_type_return_params[0].asTypeID(),
 						sema::Expr(sema_func_call_id)
 					);
@@ -13033,7 +13093,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::EPHEMERAL,
 						IS_COMPTIME,
 						IS_COMPTIME,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						std::move(return_types),
 						sema::Expr(sema_func_call_id)
 					);
@@ -13131,7 +13191,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::EPHEMERAL,
 						false,
 						false,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						selected_func_type_return_params[0].asTypeID(),
 						sema::Expr(sema_func_call_id)
 					);
@@ -13147,7 +13207,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::EPHEMERAL,
 						false,
 						false,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						std::move(return_types),
 						sema::Expr(sema_func_call_id)
 					);
@@ -13205,7 +13265,7 @@ namespace pcit::panther{
 				TermInfo::ValueCategory::EPHEMERAL,
 				IS_COMPTIME,
 				output_may_be_comptime,
-				TermInfo::ValueState::NOT_APPLICABLE,
+				TermInfo::LifetimeState::NOT_APPLICABLE,
 				selected_func_type_return_params[0].asTypeID(),
 				sema::Expr(sema_func_call_id)
 			);
@@ -13221,7 +13281,7 @@ namespace pcit::panther{
 				TermInfo::ValueCategory::EPHEMERAL,
 				IS_COMPTIME,
 				output_may_be_comptime,
-				TermInfo::ValueState::NOT_APPLICABLE,
+				TermInfo::LifetimeState::NOT_APPLICABLE,
 				std::move(return_types),
 				sema::Expr(sema_func_call_id)
 			);
@@ -13348,7 +13408,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::EPHEMERAL,
 						false,
 						fake_term_info.ableToBeComptime,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						held_type_id,
 						sema::Expr(
 							this->context.sema_buffer.createOptionalExtract(
@@ -13382,7 +13442,7 @@ namespace pcit::panther{
 					TermInfo::ValueCategory::EPHEMERAL,
 					true,
 					true,
-					TermInfo::ValueState::NOT_APPLICABLE,
+					TermInfo::LifetimeState::NOT_APPLICABLE,
 					TypeManager::getTypeUSize(),
 					sema::Expr(created_int_value)
 				);
@@ -13394,7 +13454,7 @@ namespace pcit::panther{
 					TermInfo::ValueCategory::EPHEMERAL,
 					true,
 					true,
-					TermInfo::ValueState::NOT_APPLICABLE,
+					TermInfo::LifetimeState::NOT_APPLICABLE,
 					TypeManager::getTypeBool(),
 					sema::Expr(this->context.sema_buffer.createBoolValue(false, false))
 				);
@@ -13432,7 +13492,7 @@ namespace pcit::panther{
 					TermInfo::ValueCategory::EPHEMERAL,
 					true,
 					true,
-					TermInfo::ValueState::NOT_APPLICABLE,
+					TermInfo::LifetimeState::NOT_APPLICABLE,
 					return_type_id,
 					sema::Expr(created_aggregate_value)
 				);
@@ -13457,7 +13517,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::EPHEMERAL,
 						fake_term_info.isComptime,
 						fake_term_info.ableToBeComptime,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						return_type_id,
 						sema::Expr(this->context.sema_buffer.createAddrOf(fake_term_info.expr))
 					);
@@ -13515,7 +13575,7 @@ namespace pcit::panther{
 					TermInfo::ValueCategory::EPHEMERAL,
 					may_be_comptime,
 					may_be_comptime,
-					TermInfo::ValueState::NOT_APPLICABLE,
+					TermInfo::LifetimeState::NOT_APPLICABLE,
 					return_type_id,
 					output_expr
 				);
@@ -13572,7 +13632,7 @@ namespace pcit::panther{
 					TermInfo::ValueCategory::EPHEMERAL,
 					may_be_comptime,
 					may_be_comptime,
-					TermInfo::ValueState::NOT_APPLICABLE,
+					TermInfo::LifetimeState::NOT_APPLICABLE,
 					return_type_id,
 					output_expr
 				);
@@ -13601,7 +13661,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::EPHEMERAL,
 						true,
 						true,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						TypeManager::getTypeUSize(),
 						sema::Expr(int_value_id)
 					);
@@ -13618,7 +13678,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::EPHEMERAL,
 						false,
 						false,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						TypeManager::getTypeUSize(),
 						sema::Expr(created_array_ref_size)
 					);
@@ -13644,7 +13704,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::EPHEMERAL,
 						true,
 						true,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						TypeManager::getTypeBool(),
 						sema::Expr(this->context.sema_buffer.createBoolValue(size_value != 0, false))
 					);
@@ -13683,7 +13743,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::EPHEMERAL,
 						false,
 						false,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						TypeManager::getTypeBool(),
 						sema::Expr(created_eq)
 					);
@@ -13733,7 +13793,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::EPHEMERAL,
 						true,
 						true,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						return_type_id,
 						sema::Expr(created_aggregate_value_id)
 					);
@@ -13748,7 +13808,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::EPHEMERAL,
 						false,
 						false,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						return_type_id,
 						sema::Expr(created_array_ref_dimensions)
 					);
@@ -13778,7 +13838,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::EPHEMERAL,
 						true,
 						true,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						return_type_id,
 						init_array_ref.expr
 					);
@@ -13795,7 +13855,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::EPHEMERAL,
 						false,
 						false,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						return_type_id,
 						sema::Expr(created_array_ref_data)
 					);
@@ -13880,7 +13940,7 @@ namespace pcit::panther{
 					TermInfo::ValueCategory::EPHEMERAL,
 					may_be_comptime,
 					may_be_comptime,
-					TermInfo::ValueState::NOT_APPLICABLE,
+					TermInfo::LifetimeState::NOT_APPLICABLE,
 					return_type_id,
 					output_expr
 				);
@@ -13984,7 +14044,7 @@ namespace pcit::panther{
 					TermInfo::ValueCategory::EPHEMERAL,
 					may_be_comptime,
 					may_be_comptime,
-					TermInfo::ValueState::NOT_APPLICABLE,
+					TermInfo::LifetimeState::NOT_APPLICABLE,
 					return_type_id,
 					output_expr
 				);
@@ -14012,7 +14072,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::EPHEMERAL,
 						false,
 						false,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						fake_term_info.typeID,
 						sema::Expr(
 							this->context.sema_buffer.createArrayRefSubarray(
@@ -14082,7 +14142,7 @@ namespace pcit::panther{
 					TermInfo::ValueCategory::EPHEMERAL,
 					IS_COMPTIME,
 					target_term_info.ableToBeComptime,
-					TermInfo::ValueState::NOT_APPLICABLE,
+					TermInfo::LifetimeState::NOT_APPLICABLE,
 					selected_func_type.returnTypes[0].asTypeID(),
 					sema::Expr(interface_call_id)
 				);
@@ -14098,7 +14158,7 @@ namespace pcit::panther{
 					TermInfo::ValueCategory::EPHEMERAL,
 					IS_COMPTIME,
 					target_term_info.ableToBeComptime,
-					TermInfo::ValueState::NOT_APPLICABLE,
+					TermInfo::LifetimeState::NOT_APPLICABLE,
 					std::move(return_types),
 					sema::Expr(interface_call_id)
 				);
@@ -14181,7 +14241,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			func_call_term.type_id,
 			func_call_result.value()
 		);
@@ -14330,7 +14390,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(this->context.sema_buffer.createBoolValue(is_macro_defined, false))
 		);
@@ -14373,8 +14433,8 @@ namespace pcit::panther{
 
 
 		if(
-			this->get_ident_value_state(sema::UninitPtrLocalVar(uninit_ptr_value.getExpr().varID()))
-				!= TermInfo::ValueState::INIT
+			this->get_ident_lifetime_state(sema::UninitPtrLocalVar(uninit_ptr_value.getExpr().varID()))
+				!= TermInfo::LifetimeState::INIT
 		){
 			this->emit_error(
 				"Pointee of argument in `@makeInitPtr` must be initialized", instr.func_call.args[0].value
@@ -14397,7 +14457,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			output_type_id,
 			sema::Expr(this->context.sema_buffer.createCopy(uninit_ptr_value.getExpr(), output_type_id, true))
 		);
@@ -15195,7 +15255,7 @@ namespace pcit::panther{
 					TermInfo::ValueCategory::EPHEMERAL,
 					false,
 					false,
-					TermInfo::ValueState::NOT_APPLICABLE,
+					TermInfo::LifetimeState::NOT_APPLICABLE,
 					return_types[0],
 					expr
 				);
@@ -15205,7 +15265,7 @@ namespace pcit::panther{
 					TermInfo::ValueCategory::EPHEMERAL,
 					false,
 					false,
-					TermInfo::ValueState::NOT_APPLICABLE,
+					TermInfo::LifetimeState::NOT_APPLICABLE,
 					std::move(return_types),
 					expr
 				);
@@ -15657,7 +15717,7 @@ namespace pcit::panther{
 					TermInfo::ValueCategory::EPHEMERAL, 
 					true,
 					true,
-					TermInfo::ValueState::NOT_APPLICABLE,
+					TermInfo::LifetimeState::NOT_APPLICABLE,
 					TypeManager::getTypeBool(),
 					sema::Expr(bool_value_id)
 				);
@@ -15695,7 +15755,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::EPHEMERAL, 
 						true,
 						true,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						to_type_id,
 						converted_expr.value()
 					);
@@ -17474,7 +17534,7 @@ namespace pcit::panther{
 				TermInfo::ValueCategory::EPHEMERAL,
 				true,
 				true,
-				TermInfo::ValueState::NOT_APPLICABLE,
+				TermInfo::LifetimeState::NOT_APPLICABLE,
 				*target_type_id,
 				output_value
 			);
@@ -17499,8 +17559,8 @@ namespace pcit::panther{
 			}
 
 			if(
-				target.value_state != TermInfo::ValueState::INIT
-				&& target.value_state != TermInfo::ValueState::NOT_APPLICABLE
+				target.lifetime_state != TermInfo::LifetimeState::INIT
+				&& target.lifetime_state != TermInfo::LifetimeState::NOT_APPLICABLE
 			){
 				this->emit_error("Argument of operator [copy] must be initialized", instr.prefix);
 				return Result::ERROR;
@@ -17540,7 +17600,7 @@ namespace pcit::panther{
 				TermInfo::ValueCategory::EPHEMERAL,
 				false,
 				target.ableToBeComptime,
-				TermInfo::ValueState::NOT_APPLICABLE,
+				TermInfo::LifetimeState::NOT_APPLICABLE,
 				*target_type_id,
 				output_value
 			);
@@ -17633,17 +17693,17 @@ namespace pcit::panther{
 
 
 
-		switch(target.value_state){
-			case TermInfo::ValueState::NOT_APPLICABLE: case TermInfo::ValueState::INIT: {
+		switch(target.lifetime_state){
+			case TermInfo::LifetimeState::NOT_APPLICABLE: case TermInfo::LifetimeState::INIT: {
 				// do nothing...
 			} break;
 
-			case TermInfo::ValueState::INITIALIZING: case TermInfo::ValueState::UNINIT: {
+			case TermInfo::LifetimeState::INITIALIZING: case TermInfo::LifetimeState::UNINIT: {
 				this->emit_error("Argument of operator [move] must be initialized", instr.prefix.rhs);
 				return Result::ERROR;
 			} break;
 
-			case TermInfo::ValueState::MOVED_FROM: {
+			case TermInfo::LifetimeState::MOVED_FROM: {
 				this->emit_error(
 					"Argument of operator [move] must be initialized",
 					instr.prefix.rhs,
@@ -17722,7 +17782,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			false,
 			false,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			target.type_id,
 			sema::Expr(
 				this->context.sema_buffer.createMove(
@@ -17733,9 +17793,9 @@ namespace pcit::panther{
 			)
 		);
 
-		if(target.value_state == TermInfo::ValueState::INIT){
-			if(this->set_ident_value_state_if_needed(
-				target.getExpr(), sema::ScopeLevel::ValueState::MOVED_FROM, instr.prefix
+		if(target.lifetime_state == TermInfo::LifetimeState::INIT){
+			if(this->set_ident_lifetime_state_if_needed(
+				target.getExpr(), sema::ScopeLevel::LifetimeState::MOVED_FROM, instr.prefix
 			).isError()){
 				return Result::ERROR;
 			}
@@ -17809,17 +17869,17 @@ namespace pcit::panther{
 		}
 
 
-		switch(target.value_state){
-			case TermInfo::ValueState::NOT_APPLICABLE: case TermInfo::ValueState::INIT: {
+		switch(target.lifetime_state){
+			case TermInfo::LifetimeState::NOT_APPLICABLE: case TermInfo::LifetimeState::INIT: {
 				// do nothing...
 			} break;
 
-			case TermInfo::ValueState::INITIALIZING: case TermInfo::ValueState::UNINIT: {
+			case TermInfo::LifetimeState::INITIALIZING: case TermInfo::LifetimeState::UNINIT: {
 				this->emit_error("Argument of operator [forward] must be initialized", instr.prefix.rhs);
 				return Result::ERROR;
 			} break;
 
-			case TermInfo::ValueState::MOVED_FROM: {
+			case TermInfo::LifetimeState::MOVED_FROM: {
 				this->emit_error(
 					"Argument of operator [forward] must be initialized",
 					instr.prefix.rhs,
@@ -17872,7 +17932,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			false,
 			false,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			target.type_id,
 			sema::Expr(
 				this->context.sema_buffer.createForward(
@@ -17883,9 +17943,9 @@ namespace pcit::panther{
 			)
 		);
 
-		if(target.value_state == TermInfo::ValueState::INIT){
-			if(this->set_ident_value_state_if_needed(
-				target.getExpr(), sema::ScopeLevel::ValueState::MOVED_FROM, instr.prefix
+		if(target.lifetime_state == TermInfo::LifetimeState::INIT){
+			if(this->set_ident_lifetime_state_if_needed(
+				target.getExpr(), sema::ScopeLevel::LifetimeState::MOVED_FROM, instr.prefix
 			).isError()){
 				return Result::ERROR;
 			}
@@ -17903,7 +17963,7 @@ namespace pcit::panther{
 			return Result::ERROR;
 		}
 
-		if(target.value_state == TermInfo::ValueState::MOVED_FROM){
+		if(target.lifetime_state == TermInfo::LifetimeState::MOVED_FROM){
 			this->emit_error("Argument of operator prefix [&] cannot be moved-from", instr.prefix);
 			return Result::ERROR;
 		}
@@ -17934,7 +17994,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			target.isComptime,
 			target.ableToBeComptime,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			resultant_type_id,
 			this->create_addr_of_expr(target.getExpr())
 		);
@@ -17971,8 +18031,8 @@ namespace pcit::panther{
 
 		}else{
 			if(
-				expr.value_state != TermInfo::ValueState::INIT
-				&& expr.value_state != TermInfo::ValueState::NOT_APPLICABLE
+				expr.lifetime_state != TermInfo::LifetimeState::INIT
+				&& expr.lifetime_state != TermInfo::LifetimeState::NOT_APPLICABLE
 			){
 				this->emit_error("Argument of operator prefix [-] must be initialized", instr.prefix.rhs);
 				return Result::ERROR;
@@ -18039,7 +18099,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::EPHEMERAL,
 						false,
 						expr.ableToBeComptime,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						expr.type_id.as<TypeInfo::ID>(),
 						sema::Expr(created_func_call_id)
 					);
@@ -18067,7 +18127,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::EPHEMERAL,
 						false,
 						expr.ableToBeComptime,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						expr.type_id.as<TypeInfo::ID>(),
 						sema::Expr(created_func_call_id)
 					);
@@ -18111,8 +18171,8 @@ namespace pcit::panther{
 		}
 
 		if(
-			expr.value_state != TermInfo::ValueState::INIT
-			&& expr.value_state != TermInfo::ValueState::NOT_APPLICABLE
+			expr.lifetime_state != TermInfo::LifetimeState::INIT
+			&& expr.lifetime_state != TermInfo::LifetimeState::NOT_APPLICABLE
 		){
 			this->emit_error("Argument of operator [!] must be initialized", instr.prefix.rhs);
 			return Result::ERROR;
@@ -18147,7 +18207,7 @@ namespace pcit::panther{
 				TermInfo::ValueCategory::EPHEMERAL,
 				false,
 				expr.ableToBeComptime,
-				TermInfo::ValueState::NOT_APPLICABLE,
+				TermInfo::LifetimeState::NOT_APPLICABLE,
 				TypeManager::getTypeBool(),
 				sema::Expr(created_func_call_id)
 			);
@@ -18174,8 +18234,8 @@ namespace pcit::panther{
 
 
 		if(
-			expr.value_state != TermInfo::ValueState::INIT
-			&& expr.value_state != TermInfo::ValueState::NOT_APPLICABLE
+			expr.lifetime_state != TermInfo::LifetimeState::INIT
+			&& expr.lifetime_state != TermInfo::LifetimeState::NOT_APPLICABLE
 		){
 			this->emit_error("Argument of operator [~] must be initialized", instr.prefix.rhs);
 			return Result::ERROR;
@@ -18245,7 +18305,7 @@ namespace pcit::panther{
 					TermInfo::ValueCategory::EPHEMERAL,
 					false,
 					expr.ableToBeComptime,
-					TermInfo::ValueState::NOT_APPLICABLE,
+					TermInfo::LifetimeState::NOT_APPLICABLE,
 					expr.type_id.as<TypeInfo::ID>(),
 					sema::Expr(created_func_call_id)
 				);
@@ -18261,8 +18321,8 @@ namespace pcit::panther{
 		const TermInfo& target = this->get_term_info(instr.target);
 
 		if(
-			target.value_state != TermInfo::ValueState::INIT
-			&& target.value_state != TermInfo::ValueState::NOT_APPLICABLE
+			target.lifetime_state != TermInfo::LifetimeState::INIT
+			&& target.lifetime_state != TermInfo::LifetimeState::NOT_APPLICABLE
 		){
 			this->emit_error("Argument of operator [.*] must be initialized", instr.postfix);
 			return Result::ERROR;
@@ -18356,7 +18416,7 @@ namespace pcit::panther{
 				target_type.qualifiers().back().isMut ? ValueCategory::CONCRETE_MUT : ValueCategory::CONCRETE_CONST,
 				true,
 				true,
-				TermInfo::ValueState::NOT_APPLICABLE,
+				TermInfo::LifetimeState::NOT_APPLICABLE,
 				resultant_type_id,
 				*output_value
 			);
@@ -18376,8 +18436,8 @@ namespace pcit::panther{
 				false,
 				target.ableToBeComptime,
 				target_type.qualifiers().back().isUninit
-					? TermInfo::ValueState::UNINIT
-					: TermInfo::ValueState::NOT_APPLICABLE,
+					? TermInfo::LifetimeState::UNINIT
+					: TermInfo::LifetimeState::NOT_APPLICABLE,
 				resultant_type_id,
 				output_expr
 			);
@@ -18391,8 +18451,8 @@ namespace pcit::panther{
 		const TermInfo& target = this->get_term_info(instr.target);
 
 		if(
-			target.value_state != TermInfo::ValueState::INIT
-			&& target.value_state != TermInfo::ValueState::NOT_APPLICABLE
+			target.lifetime_state != TermInfo::LifetimeState::INIT
+			&& target.lifetime_state != TermInfo::LifetimeState::NOT_APPLICABLE
 		){
 			this->emit_error("Argument of operator [.?] must be initialized", instr.postfix.lhs);
 			return Result::ERROR;
@@ -18446,7 +18506,7 @@ namespace pcit::panther{
 						: TermInfo::ValueCategory::CONCRETE_CONST,
 					false,
 					false,
-					TermInfo::ValueState::NOT_APPLICABLE,
+					TermInfo::LifetimeState::NOT_APPLICABLE,
 					resultant_type_id,
 					sema::Expr(
 						this->context.sema_buffer.createUnwrap(
@@ -18512,7 +18572,7 @@ namespace pcit::panther{
 			target.is_mutable() ? TermInfo::ValueCategory::CONCRETE_MUT : TermInfo::ValueCategory::CONCRETE_CONST,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			resultant_type_id,
 			target_expr
 		);
@@ -18581,7 +18641,7 @@ namespace pcit::panther{
 							TermInfo::ValueCategory::EPHEMERAL,
 							true,
 							true,
-							TermInfo::ValueState::NOT_APPLICABLE,
+							TermInfo::LifetimeState::NOT_APPLICABLE,
 							target_type_id.asTypeID(),
 							sema::Expr(
 								this->context.sema_buffer.createDefaultNew(
@@ -18608,7 +18668,7 @@ namespace pcit::panther{
 								TermInfo::ValueCategory::EPHEMERAL,
 								true,
 								true,
-								TermInfo::ValueState::NOT_APPLICABLE,
+								TermInfo::LifetimeState::NOT_APPLICABLE,
 								target_type_id.asTypeID(),
 								sema::Expr(
 									this->context.sema_buffer.createDefaultNew(
@@ -18648,7 +18708,7 @@ namespace pcit::panther{
 								TermInfo::ValueCategory::EPHEMERAL,
 								true,
 								true,
-								TermInfo::ValueState::NOT_APPLICABLE,
+								TermInfo::LifetimeState::NOT_APPLICABLE,
 								target_type_id.asTypeID(),
 								sema::Expr(
 									this->context.sema_buffer.createConversionToOptional(
@@ -18700,7 +18760,7 @@ namespace pcit::panther{
 							TermInfo::ValueCategory::EPHEMERAL,
 							true,
 							true,
-							TermInfo::ValueState::NOT_APPLICABLE,
+							TermInfo::LifetimeState::NOT_APPLICABLE,
 							target_type_id.asTypeID(),
 							sema::Expr(
 								this->context.sema_buffer.createDefaultNew(
@@ -18787,7 +18847,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::EPHEMERAL,
 						true,
 						true,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						target_type_id.asTypeID(),
 						sema::Expr(
 							this->context.sema_buffer.createDefaultNew(
@@ -18912,7 +18972,7 @@ namespace pcit::panther{
 							TermInfo::ValueCategory::EPHEMERAL,
 							true,
 							true,
-							TermInfo::ValueState::NOT_APPLICABLE,
+							TermInfo::LifetimeState::NOT_APPLICABLE,
 							target_type_id.asTypeID(),
 							sema::Expr(
 								this->context.sema_buffer.createDefaultNew(
@@ -18991,7 +19051,9 @@ namespace pcit::panther{
 								"Dimension argument of operator [new] for array reference",
 								this->get_location(instr.ast_new.args[i].value)
 							);
-							if(type_check_info.ok == false){ return type_check_info.extractSpecialResultForReturning(); }
+							if(type_check_info.ok == false){
+								return type_check_info.extractSpecialResultForReturning();
+							}
 						}
 
 						if(instr.ast_new.args[i].label.has_value()){
@@ -19025,7 +19087,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::EPHEMERAL,
 						is_comptime,
 						is_comptime,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						target_type_id.asTypeID(),
 						sema::Expr(this->context.sema_buffer.createInitArrayRef(
 							target_term_info.getExpr(),
@@ -19047,7 +19109,7 @@ namespace pcit::panther{
 							TermInfo::ValueCategory::EPHEMERAL,
 							this->currently_in_func(),
 							this->currently_in_func(),
-							TermInfo::ValueState::NOT_APPLICABLE,
+							TermInfo::LifetimeState::NOT_APPLICABLE,
 							target_type_id.asTypeID(),
 							sema::Expr(
 								this->context.sema_buffer.createDefaultNew(
@@ -19358,7 +19420,7 @@ namespace pcit::panther{
 					TermInfo::ValueCategory::EPHEMERAL,
 					is_comptime,
 					able_to_be_comptime,
-					TermInfo::ValueState::NOT_APPLICABLE,
+					TermInfo::LifetimeState::NOT_APPLICABLE,
 					target_type_id.asTypeID(),
 					sema::Expr(created_func_call_id)
 				);
@@ -19415,7 +19477,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::EPHEMERAL,
 						true,
 						true,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						target_type_id.asTypeID(),
 						sema::Expr(
 							this->context.sema_buffer.createDefaultNew(
@@ -19585,7 +19647,7 @@ namespace pcit::panther{
 					TermInfo::ValueCategory::EPHEMERAL,
 					true,
 					true,
-					TermInfo::ValueState::NOT_APPLICABLE,
+					TermInfo::LifetimeState::NOT_APPLICABLE,
 					target_type_id.asTypeID(),
 					output_expr
 				);
@@ -19632,7 +19694,7 @@ namespace pcit::panther{
 				TermInfo::ValueCategory::EPHEMERAL,
 				true,
 				true,
-				TermInfo::ValueState::NOT_APPLICABLE,
+				TermInfo::LifetimeState::NOT_APPLICABLE,
 				default_new_expr.targetTypeID,
 				output_expr.value()
 			)
@@ -19893,7 +19955,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			is_comptime,
 			able_to_be_comptime,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			target_type_id.asTypeID(),
 			sema::Expr(created_aggregate_value)
 		);
@@ -19983,7 +20045,7 @@ namespace pcit::panther{
 				TermInfo::ValueCategory::EPHEMERAL,
 				true,
 				true,
-				TermInfo::ValueState::NOT_APPLICABLE,
+				TermInfo::LifetimeState::NOT_APPLICABLE,
 				target_type_id.asTypeID(),
 				sema::Expr(created_aggregate_value)
 			);
@@ -20135,7 +20197,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			is_comptime,
 			able_to_be_comptime,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			target_type_id.asTypeID(),
 			sema::Expr(created_aggregate_value)
 		);
@@ -20425,7 +20487,7 @@ namespace pcit::panther{
 				return Result::ERROR;
 			}
 
-			this->add_ident_value_state(except_param_id, sema::ScopeLevel::ValueState::INIT);
+			this->add_ident_lifetime_state(except_param_id, sema::ScopeLevel::LifetimeState::INIT);
 		}
 
 		if(this->add_deduced_terms_to_scope(deduced_terms).isError()){ return Result::ERROR; }
@@ -20434,7 +20496,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			false,
 			false,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			attempt_expr.type_id,
 			sema::Expr(created_try_else_expr_id)
 		);
@@ -20712,7 +20774,7 @@ namespace pcit::panther{
 				return Result::ERROR;
 			}
 
-			this->add_ident_value_state(except_param_id, sema::ScopeLevel::ValueState::INIT);
+			this->add_ident_lifetime_state(except_param_id, sema::ScopeLevel::LifetimeState::INIT);
 		}
 
 		if(this->add_deduced_terms_to_scope(deduced_terms).isError()){ return Result::ERROR; }
@@ -20833,7 +20895,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			false,
 			false,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			attempt_expr.type_id,
 			try_catch_expr
 		);
@@ -21018,7 +21080,7 @@ namespace pcit::panther{
 				TermInfo::ValueCategory::EPHEMERAL,
 				false,
 				false,
-				TermInfo::ValueState::NOT_APPLICABLE,
+				TermInfo::LifetimeState::NOT_APPLICABLE,
 				ret_param_types[0],
 				sema::Expr(asm_expr)
 			);
@@ -21105,8 +21167,8 @@ namespace pcit::panther{
 					return Result::ERROR;
 				}
 
-				this->add_ident_value_state(
-					block_expr_output, sema::ScopeLevel::ValueState::UNINIT
+				this->add_ident_lifetime_state(
+					block_expr_output, sema::ScopeLevel::LifetimeState::UNINIT
 				);
 			}
 
@@ -21131,7 +21193,7 @@ namespace pcit::panther{
 				TermInfo::ValueCategory::EPHEMERAL,
 				false,
 				false,
-				TermInfo::ValueState::NOT_APPLICABLE,
+				TermInfo::LifetimeState::NOT_APPLICABLE,
 				sema_block_expr.outputs[0].typeID,
 				sema::Expr(sema_block_expr_id)
 			);
@@ -21146,7 +21208,7 @@ namespace pcit::panther{
 				TermInfo::ValueCategory::EPHEMERAL,
 				false,
 				false,
-				TermInfo::ValueState::NOT_APPLICABLE,
+				TermInfo::LifetimeState::NOT_APPLICABLE,
 				std::move(types),
 				sema::Expr(sema_block_expr_id)
 			);
@@ -21170,8 +21232,8 @@ namespace pcit::panther{
 		}
 
 		if(
-			target.value_state != TermInfo::ValueState::INIT
-			&& target.value_state != TermInfo::ValueState::NOT_APPLICABLE
+			target.lifetime_state != TermInfo::LifetimeState::INIT
+			&& target.lifetime_state != TermInfo::LifetimeState::NOT_APPLICABLE
 		){
 			this->emit_error("Indexer target must be initialized", instr.indexer.target);
 			return Result::ERROR;
@@ -21411,7 +21473,7 @@ namespace pcit::panther{
 					TermInfo::ValueCategory::EPHEMERAL,
 					IS_COMPTIME,
 					able_to_be_comptime,
-					TermInfo::ValueState::NOT_APPLICABLE,
+					TermInfo::LifetimeState::NOT_APPLICABLE,
 					selected_overload_info.func_type.returnTypes[0].asTypeID(),
 					sema::Expr(
 						this->context.sema_buffer.createFuncCall(
@@ -21713,7 +21775,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			IS_COMPTIME,
 			target.isComptime,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			resultant_type_id,
 			sema_indexer_expr.value()
 		);
@@ -22356,7 +22418,7 @@ namespace pcit::panther{
 							TermInfo::ValueCategory::EPHEMERAL,
 							true,
 							true,
-							TermInfo::ValueState::NOT_APPLICABLE,
+							TermInfo::LifetimeState::NOT_APPLICABLE,
 							target_type.asTypeID(),
 							expr.getExpr()
 						);
@@ -22375,7 +22437,7 @@ namespace pcit::panther{
 							TermInfo::ValueCategory::EPHEMERAL,
 							true,
 							true,
-							TermInfo::ValueState::NOT_APPLICABLE,
+							TermInfo::LifetimeState::NOT_APPLICABLE,
 							target_type.asTypeID(),
 							sema::Expr(new_float_value)
 						);
@@ -22393,7 +22455,7 @@ namespace pcit::panther{
 							TermInfo::ValueCategory::EPHEMERAL,
 							true,
 							true,
-							TermInfo::ValueState::NOT_APPLICABLE,
+							TermInfo::LifetimeState::NOT_APPLICABLE,
 							target_type.asTypeID(),
 							sema::Expr(new_char_value)
 						);
@@ -22427,7 +22489,7 @@ namespace pcit::panther{
 							TermInfo::ValueCategory::EPHEMERAL,
 							true,
 							true,
-							TermInfo::ValueState::NOT_APPLICABLE,
+							TermInfo::LifetimeState::NOT_APPLICABLE,
 							target_type.asTypeID(),
 							sema::Expr(new_int_value)
 						);
@@ -22444,7 +22506,7 @@ namespace pcit::panther{
 							TermInfo::ValueCategory::EPHEMERAL,
 							true,
 							true,
-							TermInfo::ValueState::NOT_APPLICABLE,
+							TermInfo::LifetimeState::NOT_APPLICABLE,
 							target_type.asTypeID(),
 							expr.getExpr()
 						);
@@ -22470,7 +22532,7 @@ namespace pcit::panther{
 							TermInfo::ValueCategory::EPHEMERAL,
 							true,
 							true,
-							TermInfo::ValueState::NOT_APPLICABLE,
+							TermInfo::LifetimeState::NOT_APPLICABLE,
 							target_type.asTypeID(),
 							expr.getExpr()
 						);
@@ -22499,7 +22561,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::EPHEMERAL,
 						true,
 						true,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						target_type.asTypeID(),
 						sema::Expr(
 							this->context.sema_buffer.createDefaultNew(
@@ -22527,7 +22589,7 @@ namespace pcit::panther{
 					TermInfo::ValueCategory::EPHEMERAL,
 					true,
 					true,
-					TermInfo::ValueState::NOT_APPLICABLE,
+					TermInfo::LifetimeState::NOT_APPLICABLE,
 					target_type.asTypeID(),
 					expr.getExpr()
 				);
@@ -22542,9 +22604,12 @@ namespace pcit::panther{
 
 
 
-		if(expr.value_state != TermInfo::ValueState::INIT && expr.value_state != TermInfo::ValueState::NOT_APPLICABLE){
+		if(
+			expr.lifetime_state != TermInfo::LifetimeState::INIT
+			&& expr.lifetime_state != TermInfo::LifetimeState::NOT_APPLICABLE
+		){
 			auto infos = evo::SmallVector<Diagnostic::Info>();
-			if(expr.value_state == TermInfo::ValueState::MOVED_FROM){
+			if(expr.lifetime_state == TermInfo::LifetimeState::MOVED_FROM){
 				infos.emplace_back("Argument was already moved from");
 			}
 
@@ -22689,7 +22754,7 @@ namespace pcit::panther{
 				TermInfo::ValueCategory::EPHEMERAL,
 				IS_COMPTIME,
 				able_to_be_comptime,
-				TermInfo::ValueState::NOT_APPLICABLE,
+				TermInfo::LifetimeState::NOT_APPLICABLE,
 				target_type.asTypeID(),
 				sema::Expr(conversion_call)
 			);
@@ -22806,7 +22871,7 @@ namespace pcit::panther{
 				TermInfo::ValueCategory::EPHEMERAL,
 				IS_COMPTIME || expr.ableToBeComptime,
 				expr.ableToBeComptime,
-				TermInfo::ValueState::NOT_APPLICABLE,
+				TermInfo::LifetimeState::NOT_APPLICABLE,
 				target_type.asTypeID(),
 				created_array_to_array_ref
 			);
@@ -22874,7 +22939,7 @@ namespace pcit::panther{
 				TermInfo::ValueCategory::EPHEMERAL,
 				IS_COMPTIME,
 				expr.ableToBeComptime,
-				TermInfo::ValueState::NOT_APPLICABLE,
+				TermInfo::LifetimeState::NOT_APPLICABLE,
 				target_type.asTypeID(),
 				expr.getExpr()
 			);
@@ -22895,7 +22960,7 @@ namespace pcit::panther{
 				TermInfo::ValueCategory::EPHEMERAL,
 				IS_COMPTIME,
 				expr.ableToBeComptime,
-				TermInfo::ValueState::NOT_APPLICABLE,
+				TermInfo::LifetimeState::NOT_APPLICABLE,
 				target_type.asTypeID(),
 				expr.getExpr()
 			);
@@ -22913,7 +22978,7 @@ namespace pcit::panther{
 							TermInfo::ValueCategory::EPHEMERAL,
 							true,
 							true,
-							TermInfo::ValueState::NOT_APPLICABLE,
+							TermInfo::LifetimeState::NOT_APPLICABLE,
 							target_type.asTypeID(),
 							sema::Expr(this->context.sema_buffer.createIntValue(
 								core::GenericInt(
@@ -22932,7 +22997,7 @@ namespace pcit::panther{
 							TermInfo::ValueCategory::EPHEMERAL,
 							true,
 							true,
-							TermInfo::ValueState::NOT_APPLICABLE,
+							TermInfo::LifetimeState::NOT_APPLICABLE,
 							target_type.asTypeID(),
 							sema::Expr(this->context.sema_buffer.createFloatValue(
 								core::GenericFloat::createF32(
@@ -22950,7 +23015,7 @@ namespace pcit::panther{
 							TermInfo::ValueCategory::EPHEMERAL,
 							true,
 							true,
-							TermInfo::ValueState::NOT_APPLICABLE,
+							TermInfo::LifetimeState::NOT_APPLICABLE,
 							target_type.asTypeID(),
 							sema::Expr(this->context.sema_buffer.createFloatValue(
 								core::GenericFloat::createF32(
@@ -22968,7 +23033,7 @@ namespace pcit::panther{
 							TermInfo::ValueCategory::EPHEMERAL,
 							true,
 							true,
-							TermInfo::ValueState::NOT_APPLICABLE,
+							TermInfo::LifetimeState::NOT_APPLICABLE,
 							target_type.asTypeID(),
 							sema::Expr(this->context.sema_buffer.createFloatValue(
 								core::GenericFloat::createF64(
@@ -22986,7 +23051,7 @@ namespace pcit::panther{
 							TermInfo::ValueCategory::EPHEMERAL,
 							true,
 							true,
-							TermInfo::ValueState::NOT_APPLICABLE,
+							TermInfo::LifetimeState::NOT_APPLICABLE,
 							target_type.asTypeID(),
 							sema::Expr(this->context.sema_buffer.createFloatValue(
 								core::GenericFloat::createF64(
@@ -23004,7 +23069,7 @@ namespace pcit::panther{
 							TermInfo::ValueCategory::EPHEMERAL,
 							true,
 							true,
-							TermInfo::ValueState::NOT_APPLICABLE,
+							TermInfo::LifetimeState::NOT_APPLICABLE,
 							target_type.asTypeID(),
 							sema::Expr(this->context.sema_buffer.createFloatValue(
 								core::GenericFloat::createF64(
@@ -23044,7 +23109,7 @@ namespace pcit::panther{
 							TermInfo::ValueCategory::EPHEMERAL,
 							IS_COMPTIME,
 							expr.ableToBeComptime,
-							TermInfo::ValueState::NOT_APPLICABLE,
+							TermInfo::LifetimeState::NOT_APPLICABLE,
 							target_type.asTypeID(),
 							sema::Expr(created_func_call_id)
 						);
@@ -23093,7 +23158,7 @@ namespace pcit::panther{
 							TermInfo::ValueCategory::EPHEMERAL,
 							IS_COMPTIME,
 							expr.ableToBeComptime,
-							TermInfo::ValueState::NOT_APPLICABLE,
+							TermInfo::LifetimeState::NOT_APPLICABLE,
 							target_type.asTypeID(),
 							sema::Expr(conversion_call)
 						);
@@ -23184,7 +23249,7 @@ namespace pcit::panther{
 							TermInfo::ValueCategory::EPHEMERAL,
 							true,
 							true,
-							TermInfo::ValueState::NOT_APPLICABLE,
+							TermInfo::LifetimeState::NOT_APPLICABLE,
 							TypeManager::getTypeBool(),
 							sema::Expr(
 								this->context.sema_buffer.createBoolValue(
@@ -23200,7 +23265,7 @@ namespace pcit::panther{
 							TermInfo::ValueCategory::EPHEMERAL,
 							true,
 							true,
-							TermInfo::ValueState::NOT_APPLICABLE,
+							TermInfo::LifetimeState::NOT_APPLICABLE,
 							TypeManager::getTypeBool(),
 							sema::Expr(
 								this->context.sema_buffer.createBoolValue(
@@ -23285,7 +23350,7 @@ namespace pcit::panther{
 					TermInfo::ValueCategory::EPHEMERAL,
 					IS_COMPTIME,
 					expr.ableToBeComptime,
-					TermInfo::ValueState::NOT_APPLICABLE,
+					TermInfo::LifetimeState::NOT_APPLICABLE,
 					target_type.asTypeID(),
 					sema::Expr(created_func_call_id)
 				);
@@ -23501,7 +23566,7 @@ namespace pcit::panther{
 				TermInfo::ValueCategory::EPHEMERAL,
 				IS_COMPTIME,
 				expr.ableToBeComptime,
-				TermInfo::ValueState::NOT_APPLICABLE,
+				TermInfo::LifetimeState::NOT_APPLICABLE,
 				target_type.asTypeID(),
 				sema::Expr(created_func_call_id)
 			);
@@ -23587,7 +23652,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			IS_COMPTIME,
 			lhs.ableToBeComptime & rhs.ableToBeComptime,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			output_type_id,
 			sema::Expr(created_or_else)
 		);
@@ -23681,7 +23746,7 @@ namespace pcit::panther{
 							TermInfo::ValueCategory::EPHEMERAL,
 							IS_COMPTIME,
 							from_expr.ableToBeComptime,
-							TermInfo::ValueState::NOT_APPLICABLE,
+							TermInfo::LifetimeState::NOT_APPLICABLE,
 							from_interface_ptr_map.targetTypeID,
 							sema::Expr(from_expr.getExpr())
 						);
@@ -23703,7 +23768,7 @@ namespace pcit::panther{
 							TermInfo::ValueCategory::EPHEMERAL,
 							IS_COMPTIME,
 							from_expr.ableToBeComptime,
-							TermInfo::ValueState::NOT_APPLICABLE,
+							TermInfo::LifetimeState::NOT_APPLICABLE,
 							to_type_id,
 							sema::Expr(make_interface_ptr_id)
 						);
@@ -23760,7 +23825,7 @@ namespace pcit::panther{
 					TermInfo::ValueCategory::EPHEMERAL,
 					IS_COMPTIME,
 					from_expr.ableToBeComptime,
-					TermInfo::ValueState::NOT_APPLICABLE,
+					TermInfo::LifetimeState::NOT_APPLICABLE,
 					to_type_id,
 					sema::Expr(make_interface_ptr_id)
 				);
@@ -23789,7 +23854,7 @@ namespace pcit::panther{
 					from_expr.value_category,
 					IS_COMPTIME,
 					from_expr.ableToBeComptime,
-					TermInfo::ValueState::NOT_APPLICABLE,
+					TermInfo::LifetimeState::NOT_APPLICABLE,
 					to_type_id,
 					from_expr.getExpr()
 				);
@@ -23838,7 +23903,7 @@ namespace pcit::panther{
 					TermInfo::ValueCategory::EPHEMERAL,
 					IS_COMPTIME,
 					from_expr.ableToBeComptime,
-					TermInfo::ValueState::NOT_APPLICABLE,
+					TermInfo::LifetimeState::NOT_APPLICABLE,
 					to_type_id,
 					sema::Expr(output_expr)
 				);
@@ -23865,8 +23930,8 @@ namespace pcit::panther{
 		}
 
 		if(
-			lhs.value_state != TermInfo::ValueState::INIT
-			&& lhs.value_state != TermInfo::ValueState::NOT_APPLICABLE
+			lhs.lifetime_state != TermInfo::LifetimeState::INIT
+			&& lhs.lifetime_state != TermInfo::LifetimeState::NOT_APPLICABLE
 		){
 			this->emit_error("LHS of [null] comparison must be initialized", instr.infix.lhs);
 			return Result::ERROR;
@@ -23899,7 +23964,7 @@ namespace pcit::panther{
 				TermInfo::ValueCategory::EPHEMERAL,
 				true,
 				true,
-				TermInfo::ValueState::NOT_APPLICABLE,
+				TermInfo::LifetimeState::NOT_APPLICABLE,
 				TypeManager::getTypeBool(),
 				sema::Expr(this->context.sema_buffer.createBoolValue(has_value ^ !is_equal, false))
 			);
@@ -23910,7 +23975,7 @@ namespace pcit::panther{
 				TermInfo::ValueCategory::EPHEMERAL,
 				IS_COMPTIME,
 				lhs.ableToBeComptime,
-				TermInfo::ValueState::NOT_APPLICABLE,
+				TermInfo::LifetimeState::NOT_APPLICABLE,
 				TypeManager::getTypeBool(),
 				sema::Expr(
 					this->context.sema_buffer.createOptionalNullCheck(lhs.getExpr(), lhs_decayed_type_id, is_equal)
@@ -23956,16 +24021,16 @@ namespace pcit::panther{
 
 
 		if(
-			lhs.value_state != TermInfo::ValueState::INIT
-			&& lhs.value_state != TermInfo::ValueState::NOT_APPLICABLE
+			lhs.lifetime_state != TermInfo::LifetimeState::INIT
+			&& lhs.lifetime_state != TermInfo::LifetimeState::NOT_APPLICABLE
 		){
 			this->emit_error("LHS of math infix operator must be initialized", instr.infix.lhs);
 			return Result::ERROR;
 		}
 
 		if(
-			rhs.value_state != TermInfo::ValueState::INIT
-			&& rhs.value_state != TermInfo::ValueState::NOT_APPLICABLE
+			rhs.lifetime_state != TermInfo::LifetimeState::INIT
+			&& rhs.lifetime_state != TermInfo::LifetimeState::NOT_APPLICABLE
 		){
 			this->emit_error("RHS of math infix operator must be initialized", instr.infix.rhs);
 			return Result::ERROR;
@@ -24022,7 +24087,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::EPHEMERAL,
 						IS_COMPTIME,
 						target_func_type.attributes.isComptime && lhs.ableToBeComptime,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						target_func_type.returnTypes[0].asTypeID(),
 						sema::Expr(infix_overload_result.value())
 					);
@@ -24063,7 +24128,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::EPHEMERAL,
 						IS_COMPTIME,
 						target_func_type.attributes.isComptime && rhs.ableToBeComptime,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						target_func_type.returnTypes[0].asTypeID(),
 						sema::Expr(infix_overload_result.value())
 					);
@@ -24145,7 +24210,7 @@ namespace pcit::panther{
 									TermInfo::ValueCategory::EPHEMERAL,
 									IS_COMPTIME,
 									able_to_be_comptime,
-									TermInfo::ValueState::NOT_APPLICABLE,
+									TermInfo::LifetimeState::NOT_APPLICABLE,
 									TypeManager::getTypeBool(),
 									sema::Expr(same_type_cmp)
 								);
@@ -24206,7 +24271,7 @@ namespace pcit::panther{
 										TermInfo::ValueCategory::EPHEMERAL,
 										IS_COMPTIME,
 										able_to_be_comptime,
-										TermInfo::ValueState::NOT_APPLICABLE,
+										TermInfo::LifetimeState::NOT_APPLICABLE,
 										TypeManager::getTypeBool(),
 										sema::Expr(same_type_cmp)
 									);
@@ -24441,7 +24506,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::EPHEMERAL,
 						IS_COMPTIME,
 						lhs.ableToBeComptime && target_func_type.attributes.isComptime,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						target_func_type.returnTypes[0].asTypeID(),
 						sema::Expr(infix_overload_result.value())
 					);
@@ -24523,7 +24588,7 @@ namespace pcit::panther{
 										TermInfo::ValueCategory::EPHEMERAL,
 										false,
 										lhs.ableToBeComptime,
-										TermInfo::ValueState::NOT_APPLICABLE,
+										TermInfo::LifetimeState::NOT_APPLICABLE,
 										TypeManager::getTypeBool(),
 										sema::Expr(
 											this->context.sema_buffer.createUnionTagCmp(
@@ -24610,7 +24675,7 @@ namespace pcit::panther{
 					TermInfo::ValueCategory::EPHEMERAL,
 					IS_COMPTIME,
 					rhs.ableToBeComptime && target_func_type.attributes.isComptime,
-					TermInfo::ValueState::NOT_APPLICABLE,
+					TermInfo::LifetimeState::NOT_APPLICABLE,
 					target_func_type.returnTypes[0].asTypeID(),
 					sema::Expr(infix_overload_result.value())
 				);
@@ -24745,7 +24810,7 @@ namespace pcit::panther{
 					TermInfo::ValueCategory::EPHEMERAL,
 					true,
 					true,
-					TermInfo::ValueState::NOT_APPLICABLE,
+					TermInfo::LifetimeState::NOT_APPLICABLE,
 					TypeManager::getTypeBool(),
 					sema::Expr(this->context.sema_buffer.createBoolValue(bool_value, false))
 				);
@@ -24775,7 +24840,7 @@ namespace pcit::panther{
 					TermInfo::ValueCategory::EPHEMERAL,
 					false,
 					lhs.ableToBeComptime && rhs.ableToBeComptime,
-					TermInfo::ValueState::NOT_APPLICABLE,
+					TermInfo::LifetimeState::NOT_APPLICABLE,
 					TypeManager::getTypeBool(),
 					sema::Expr(this->context.sema_buffer.createLogicalAnd(lhs.getExpr(), rhs.getExpr()))
 				);
@@ -24786,7 +24851,7 @@ namespace pcit::panther{
 					TermInfo::ValueCategory::EPHEMERAL,
 					false,
 					lhs.ableToBeComptime && rhs.ableToBeComptime,
-					TermInfo::ValueState::NOT_APPLICABLE,
+					TermInfo::LifetimeState::NOT_APPLICABLE,
 					TypeManager::getTypeBool(),
 					sema::Expr(this->context.sema_buffer.createLogicalOr(lhs.getExpr(), rhs.getExpr()))
 				);
@@ -25101,7 +25166,7 @@ namespace pcit::panther{
 				TermInfo::ValueCategory::EPHEMERAL,
 				false,
 				lhs.ableToBeComptime && rhs.ableToBeComptime,
-				TermInfo::ValueState::NOT_APPLICABLE,
+				TermInfo::LifetimeState::NOT_APPLICABLE,
 				*resultant_type,
 				sema::Expr(created_func_call_id)
 			);
@@ -25320,7 +25385,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			output_type_id,
 			*output_expr
 		);
@@ -25359,9 +25424,9 @@ namespace pcit::panther{
 		}
 
 		if(
-			lhs.value_state != TermInfo::ValueState::INIT
-			&& lhs.value_state != TermInfo::ValueState::INITIALIZING
-			&& lhs.value_state != TermInfo::ValueState::NOT_APPLICABLE
+			lhs.lifetime_state != TermInfo::LifetimeState::INIT
+			&& lhs.lifetime_state != TermInfo::LifetimeState::INITIALIZING
+			&& lhs.lifetime_state != TermInfo::LifetimeState::NOT_APPLICABLE
 		){
 			this->emit_error("LHS of accessor operator must be initialized or initializing", instr.infix.lhs);
 			return Result::ERROR;
@@ -26590,7 +26655,7 @@ namespace pcit::panther{
 				TermInfo::ValueCategory::INTRINSIC_FUNC,
 				true,
 				true,
-				TermInfo::ValueState::NOT_APPLICABLE,
+				TermInfo::LifetimeState::NOT_APPLICABLE,
 				intrinsic_type,
 				sema::Expr(*intrinsic_kind)
 			);
@@ -26729,7 +26794,7 @@ namespace pcit::panther{
 					TermInfo::ValueCategory::EPHEMERAL_FLUID,
 					true,
 					true,
-					TermInfo::ValueState::NOT_APPLICABLE,
+					TermInfo::LifetimeState::NOT_APPLICABLE,
 					TermInfo::FluidType{},
 					sema::Expr(this->context.sema_buffer.createIntValue(
 						core::GenericInt(256, literal_token.getInt()), std::nullopt
@@ -26743,7 +26808,7 @@ namespace pcit::panther{
 					TermInfo::ValueCategory::EPHEMERAL_FLUID,
 					true,
 					true,
-					TermInfo::ValueState::NOT_APPLICABLE,
+					TermInfo::LifetimeState::NOT_APPLICABLE,
 					TermInfo::FluidType{},
 					sema::Expr(this->context.sema_buffer.createFloatValue(
 						core::GenericFloat::createF128(literal_token.getFloat()), std::nullopt
@@ -26757,7 +26822,7 @@ namespace pcit::panther{
 					TermInfo::ValueCategory::EPHEMERAL_FLUID,
 					true,
 					true,
-					TermInfo::ValueState::NOT_APPLICABLE,
+					TermInfo::LifetimeState::NOT_APPLICABLE,
 					TermInfo::FluidType{},
 					sema::Expr(this->context.sema_buffer.createBoolValue(literal_token.getBool(), false))
 				);
@@ -26769,7 +26834,7 @@ namespace pcit::panther{
 					TermInfo::ValueCategory::EPHEMERAL,
 					true,
 					true,
-					TermInfo::ValueState::NOT_APPLICABLE,
+					TermInfo::LifetimeState::NOT_APPLICABLE,
 					this->context.type_manager.getOrCreateTypeInfo(
 						TypeInfo(
 							this->context.type_manager.getOrCreateArray(
@@ -26794,7 +26859,7 @@ namespace pcit::panther{
 					TermInfo::ValueCategory::EPHEMERAL,
 					true,
 					true,
-					TermInfo::ValueState::NOT_APPLICABLE,
+					TermInfo::LifetimeState::NOT_APPLICABLE,
 					this->context.getTypeManager().getTypeChar(),
 					sema::Expr(this->context.sema_buffer.createCharValue(literal_token.getChar()))
 				);
@@ -26806,7 +26871,7 @@ namespace pcit::panther{
 					TermInfo::ValueCategory::NULL_VALUE,
 					true,
 					true,
-					TermInfo::ValueState::NOT_APPLICABLE,
+					TermInfo::LifetimeState::NOT_APPLICABLE,
 					TermInfo::NullType(),
 					sema::Expr(this->context.sema_buffer.createNull(instr.literal))
 				);
@@ -26823,7 +26888,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::INITIALIZER,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TermInfo::InitializerType(),
 			sema::Expr(this->context.sema_buffer.createUninit(instr.uninit_token))
 		);
@@ -26835,7 +26900,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::INITIALIZER,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TermInfo::InitializerType(),
 			sema::Expr(this->context.sema_buffer.createZeroinit(instr.zeroinit_token))
 		);
@@ -26882,7 +26947,7 @@ namespace pcit::panther{
 			value_category,
 			false,
 			false,
-			TermInfo::ValueState::INIT,
+			TermInfo::LifetimeState::INIT,
 			param.typeID,
 			sema::Expr(*this_param_id)
 		);
@@ -27025,7 +27090,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::EPHEMERAL,
 						true,
 						true,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						*global_var.typeID,
 						global_var.value.as<sema::Expr>()
 					);
@@ -27037,7 +27102,7 @@ namespace pcit::panther{
 							: TermInfo::ValueCategory::CONCRETE_MUT,
 						false,
 						false,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						*global_var.typeID,
 						sema::Expr(symbol)
 					);
@@ -27136,7 +27201,7 @@ namespace pcit::panther{
 							TermInfo::ValueCategory::EPHEMERAL,
 							true,
 							true,
-							TermInfo::ValueState::NOT_APPLICABLE,
+							TermInfo::LifetimeState::NOT_APPLICABLE,
 							lhs.type_id.as<TypeInfo::VoidableID>().asTypeID(),
 							sema::Expr(
 								this->context.sema_buffer.createIntValue(
@@ -27313,7 +27378,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::EPHEMERAL,
 						true,
 						true,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						TypeManager::getTypeBool(),
 						sema::Expr(this->context.sema_buffer.createBoolValue(value, false))
 					);
@@ -27323,7 +27388,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::EPHEMERAL,
 						true,
 						true,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						TypeManager::getTypeUI8(),
 						sema::Expr(
 							this->context.sema_buffer.createIntValue(
@@ -27338,7 +27403,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::EPHEMERAL,
 						true,
 						true,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						TypeManager::getTypeUI16(),
 						sema::Expr(
 							this->context.sema_buffer.createIntValue(
@@ -27353,7 +27418,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::EPHEMERAL,
 						true,
 						true,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						TypeManager::getTypeUI32(),
 						sema::Expr(
 							this->context.sema_buffer.createIntValue(
@@ -27368,7 +27433,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::EPHEMERAL,
 						true,
 						true,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						TypeManager::getTypeUI64(),
 						sema::Expr(
 							this->context.sema_buffer.createIntValue(
@@ -27383,7 +27448,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::EPHEMERAL,
 						true,
 						true,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						TypeManager::getTypeI8(),
 						sema::Expr(
 							this->context.sema_buffer.createIntValue(
@@ -27398,7 +27463,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::EPHEMERAL,
 						true,
 						true,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						TypeManager::getTypeI16(),
 						sema::Expr(
 							this->context.sema_buffer.createIntValue(
@@ -27413,7 +27478,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::EPHEMERAL,
 						true,
 						true,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						TypeManager::getTypeI32(),
 						sema::Expr(
 							this->context.sema_buffer.createIntValue(
@@ -27428,7 +27493,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::EPHEMERAL,
 						true,
 						true,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						TypeManager::getTypeI64(),
 						sema::Expr(
 							this->context.sema_buffer.createIntValue(
@@ -27443,7 +27508,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::EPHEMERAL,
 						true,
 						true,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						TypeManager::getTypeF32(),
 						sema::Expr(
 							this->context.sema_buffer.createFloatValue(
@@ -27458,7 +27523,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::EPHEMERAL,
 						true,
 						true,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						TypeManager::getTypeF64(),
 						sema::Expr(
 							this->context.sema_buffer.createFloatValue(
@@ -27473,7 +27538,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::EPHEMERAL,
 						true,
 						true,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						this->context.type_manager.getOrCreateTypeInfo(
 							TypeInfo(
 								this->context.type_manager.getOrCreateArray(
@@ -27570,7 +27635,7 @@ namespace pcit::panther{
 						category,
 						true,
 						true,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						*global_var.typeID,
 						global_var.value.as<sema::Expr>()
 					);
@@ -27580,7 +27645,7 @@ namespace pcit::panther{
 						category,
 						true,
 						true,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						*global_var.typeID,
 						sema::Expr(symbol)
 					);
@@ -27840,7 +27905,7 @@ namespace pcit::panther{
 
 			const sema::FakeTermInfo::ID created_fake_term_info = this->context.sema_buffer.createFakeTermInfo(
 				value_category,
-				TermInfo::convertValueState(lhs.value_state),
+				TermInfo::convertLifetimeState(lhs.lifetime_state),
 				lhs.type_id.as<TypeInfo::ID>(),
 				lhs.getExpr(),
 				lhs.isComptime,
@@ -27852,7 +27917,7 @@ namespace pcit::panther{
 				TermInfo::ValueCategory::POLY_INTERFACE_CALL,
 				false,
 				false,
-				TermInfo::ValueState::NOT_APPLICABLE,
+				TermInfo::LifetimeState::NOT_APPLICABLE,
 				std::move(methods),
 				sema::Expr(created_fake_term_info)
 			);
@@ -27970,7 +28035,7 @@ namespace pcit::panther{
 
 			const sema::FakeTermInfo::ID method_this = this->context.sema_buffer.createFakeTermInfo(
 				value_category,
-				TermInfo::convertValueState(lhs.value_state),
+				TermInfo::convertLifetimeState(lhs.lifetime_state),
 				this_type_id,
 				this_expr,
 				lhs.isComptime,
@@ -27981,7 +28046,7 @@ namespace pcit::panther{
 				TermInfo::ValueCategory::INTERFACE_CALL,
 				true,
 				true,
-				TermInfo::ValueState::NOT_APPLICABLE,
+				TermInfo::LifetimeState::NOT_APPLICABLE,
 				std::move(func_overload_list),
 				sema::Expr(method_this)
 			);
@@ -28022,7 +28087,7 @@ namespace pcit::panther{
 			return sema::Expr(
 				this->context.sema_buffer.createFakeTermInfo(
 					TermInfo::convertValueCategory(lhs.value_category),
-					TermInfo::convertValueState(lhs.value_state),
+					TermInfo::convertLifetimeState(lhs.lifetime_state),
 					optional_type_id,
 					lhs_expr,
 					lhs.isComptime,
@@ -28066,7 +28131,7 @@ namespace pcit::panther{
 				TermInfo::ValueCategory::BUILTIN_TYPE_METHOD,
 				true,
 				true,
-				TermInfo::ValueState::NOT_APPLICABLE,
+				TermInfo::LifetimeState::NOT_APPLICABLE,
 				TermInfo::BuiltinTypeMethod(
 					method_type, TermInfo::BuiltinTypeMethod::Kind::OPT_EXTRACT
 				),
@@ -28193,7 +28258,7 @@ namespace pcit::panther{
 					value_category,
 					true,
 					true,
-					TermInfo::ValueState::NOT_APPLICABLE,
+					TermInfo::LifetimeState::NOT_APPLICABLE,
 					member_var->typeID,
 					this->genericValueToSemaExpr(
 						rhs_generic_value, member_var->typeID, nullptr, false, Diagnostic::Location::NONE
@@ -28211,7 +28276,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::EPHEMERAL,
 						true,
 						true,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						member_var->typeID,
 						lhs_aggregate_value.values[i]
 					);
@@ -28244,14 +28309,14 @@ namespace pcit::panther{
 
 
 
-					const TermInfo::ValueState value_state = [&]() -> TermInfo::ValueState {
+					const TermInfo::LifetimeState lifetime_state = [&]() -> TermInfo::LifetimeState {
 						if constexpr(IS_COMPTIME){
-							return TermInfo::ValueState::NOT_APPLICABLE;
+							return TermInfo::LifetimeState::NOT_APPLICABLE;
 
 						}else{
-							if(lhs.value_state == TermInfo::ValueState::INITIALIZING){
-								return this->get_ident_value_state(
-									sema::ReturnParamAccessorValueStateID(
+							if(lhs.lifetime_state == TermInfo::LifetimeState::INITIALIZING){
+								return this->get_ident_lifetime_state(
+									sema::ReturnParamAccessorLifetimeStateID(
 										lhs.getExpr().returnParamID(), uint32_t(i)
 									)
 								);
@@ -28268,11 +28333,11 @@ namespace pcit::panther{
 										|| current_func_name_token_kind == Token::Kind::KEYWORD_MOVE
 									)
 								){
-									return this->get_ident_value_state(
-										sema::SpecialMemberThisAccessorValueStateID(uint32_t(i))
+									return this->get_ident_lifetime_state(
+										sema::SpecialMemberThisAccessorLifetimeStateID(uint32_t(i))
 									);
 								}else{
-									return TermInfo::ValueState::NOT_APPLICABLE;
+									return TermInfo::LifetimeState::NOT_APPLICABLE;
 								}
 							}
 
@@ -28282,7 +28347,7 @@ namespace pcit::panther{
 					}();
 
 					this->return_term_info(instr.output,
-						value_category, IS_COMPTIME, IS_COMPTIME, value_state, member_var->typeID, sema_expr
+						value_category, IS_COMPTIME, IS_COMPTIME, lifetime_state, member_var->typeID, sema_expr
 					);
 
 					return Result::SUCCESS;
@@ -28371,7 +28436,7 @@ namespace pcit::panther{
 
 						return this->context.sema_buffer.createFakeTermInfo(
 							value_category,
-							TermInfo::convertValueState(lhs.value_state),
+							TermInfo::convertLifetimeState(lhs.lifetime_state),
 							resultant_type_id,
 							sema::Expr(this->context.sema_buffer.createDeref(lhs.getExpr(), resultant_type_id)),
 							lhs.isComptime,
@@ -28381,7 +28446,7 @@ namespace pcit::panther{
 					}else{
 						return this->context.sema_buffer.createFakeTermInfo(
 							TermInfo::convertValueCategory(lhs.value_category),
-							TermInfo::convertValueState(lhs.value_state),
+							TermInfo::convertLifetimeState(lhs.lifetime_state),
 							decayed_lhs_type_id,
 							lhs.getExpr(),
 							lhs.isComptime,
@@ -28394,7 +28459,7 @@ namespace pcit::panther{
 					TermInfo::ValueCategory::METHOD_CALL,
 					expr_ident.value().isComptime,
 					expr_ident.value().ableToBeComptime,
-					TermInfo::ValueState::NOT_APPLICABLE,
+					TermInfo::LifetimeState::NOT_APPLICABLE,
 					std::move(expr_ident.value().type_id),
 					sema::Expr(method_this)
 				);
@@ -28546,7 +28611,7 @@ namespace pcit::panther{
 					value_category,
 					true,
 					true,
-					TermInfo::ValueState::NOT_APPLICABLE,
+					TermInfo::LifetimeState::NOT_APPLICABLE,
 					lhs_type_union.fields[selected_field_index].typeID.asTypeID(),
 					target_expr
 				);
@@ -28585,7 +28650,7 @@ namespace pcit::panther{
 					value_category,
 					false,
 					false,
-					TermInfo::ValueState::NOT_APPLICABLE,
+					TermInfo::LifetimeState::NOT_APPLICABLE,
 					lhs_type_union.fields[selected_field_index].typeID.asTypeID(),
 					sema_expr
 				);
@@ -28676,7 +28741,7 @@ namespace pcit::panther{
 
 						return this->context.sema_buffer.createFakeTermInfo(
 							value_category,
-							TermInfo::convertValueState(lhs.value_state),
+							TermInfo::convertLifetimeState(lhs.lifetime_state),
 							resultant_type_id,
 							sema::Expr(this->context.sema_buffer.createDeref(lhs.getExpr(), resultant_type_id)),
 							lhs.isComptime,
@@ -28686,7 +28751,7 @@ namespace pcit::panther{
 					}else{
 						return this->context.sema_buffer.createFakeTermInfo(
 							TermInfo::convertValueCategory(lhs.value_category),
-							TermInfo::convertValueState(lhs.value_state),
+							TermInfo::convertLifetimeState(lhs.lifetime_state),
 							decayed_lhs_type_id,
 							lhs.getExpr(),
 							lhs.isComptime,
@@ -28699,7 +28764,7 @@ namespace pcit::panther{
 					TermInfo::ValueCategory::METHOD_CALL,
 					expr_ident.value().isComptime,
 					expr_ident.value().ableToBeComptime,
-					TermInfo::ValueState::NOT_APPLICABLE,
+					TermInfo::LifetimeState::NOT_APPLICABLE,
 					std::move(expr_ident.value().type_id),
 					sema::Expr(method_this)
 				);
@@ -28880,7 +28945,7 @@ namespace pcit::panther{
 
 						return this->context.sema_buffer.createFakeTermInfo(
 							value_category,
-							TermInfo::convertValueState(lhs.value_state),
+							TermInfo::convertLifetimeState(lhs.lifetime_state),
 							resultant_type_id,
 							sema::Expr(this->context.sema_buffer.createDeref(lhs.getExpr(), resultant_type_id)),
 							lhs.isComptime,
@@ -28890,7 +28955,7 @@ namespace pcit::panther{
 					}else{
 						return this->context.sema_buffer.createFakeTermInfo(
 							TermInfo::convertValueCategory(lhs.value_category),
-							TermInfo::convertValueState(lhs.value_state),
+							TermInfo::convertLifetimeState(lhs.lifetime_state),
 							decayed_lhs_type_id,
 							lhs.getExpr(),
 							lhs.isComptime,
@@ -28903,7 +28968,7 @@ namespace pcit::panther{
 					TermInfo::ValueCategory::METHOD_CALL,
 					expr_ident.value().isComptime,
 					expr_ident.value().ableToBeComptime,
-					TermInfo::ValueState::NOT_APPLICABLE,
+					TermInfo::LifetimeState::NOT_APPLICABLE,
 					std::move(expr_ident.value().type_id),
 					sema::Expr(method_this)
 				);
@@ -28948,7 +29013,7 @@ namespace pcit::panther{
 
 		const sema::FakeTermInfo::ID method_this = this->context.sema_buffer.createFakeTermInfo(
 			TermInfo::convertValueCategory(lhs.value_category),
-			TermInfo::convertValueState(lhs.value_state),
+			TermInfo::convertLifetimeState(lhs.lifetime_state),
 			decayed_lhs_type_id,
 			lhs.getExpr(),
 			lhs.isComptime,
@@ -28982,7 +29047,7 @@ namespace pcit::panther{
 				TermInfo::ValueCategory::BUILTIN_TYPE_METHOD,
 				true,
 				true,
-				TermInfo::ValueState::NOT_APPLICABLE,
+				TermInfo::LifetimeState::NOT_APPLICABLE,
 				TermInfo::BuiltinTypeMethod(method_type, TermInfo::BuiltinTypeMethod::Kind::ARRAY_SIZE),
 				sema::Expr(method_this)
 			);
@@ -29015,7 +29080,7 @@ namespace pcit::panther{
 				TermInfo::ValueCategory::BUILTIN_TYPE_METHOD,
 				true,
 				true,
-				TermInfo::ValueState::NOT_APPLICABLE,
+				TermInfo::LifetimeState::NOT_APPLICABLE,
 				TermInfo::BuiltinTypeMethod(method_type, TermInfo::BuiltinTypeMethod::Kind::ARRAY_IS_EMPTY),
 				sema::Expr(method_this)
 			);
@@ -29062,7 +29127,7 @@ namespace pcit::panther{
 				TermInfo::ValueCategory::BUILTIN_TYPE_METHOD,
 				true,
 				true,
-				TermInfo::ValueState::NOT_APPLICABLE,
+				TermInfo::LifetimeState::NOT_APPLICABLE,
 				TermInfo::BuiltinTypeMethod(method_type, TermInfo::BuiltinTypeMethod::Kind::ARRAY_DIMENSIONS),
 				sema::Expr(method_this)
 			);
@@ -29112,7 +29177,7 @@ namespace pcit::panther{
 				TermInfo::ValueCategory::BUILTIN_TYPE_METHOD,
 				true,
 				true,
-				TermInfo::ValueState::NOT_APPLICABLE,
+				TermInfo::LifetimeState::NOT_APPLICABLE,
 				TermInfo::BuiltinTypeMethod(method_type, TermInfo::BuiltinTypeMethod::Kind::ARRAY_DATA),
 				sema::Expr(method_this)
 			);
@@ -29167,7 +29232,7 @@ namespace pcit::panther{
 				TermInfo::ValueCategory::BUILTIN_TYPE_METHOD,
 				lhs.isComptime,
 				lhs.ableToBeComptime,
-				TermInfo::ValueState::NOT_APPLICABLE,
+				TermInfo::LifetimeState::NOT_APPLICABLE,
 				TermInfo::BuiltinTypeMethod(method_type, TermInfo::BuiltinTypeMethod::Kind::ARRAY_FIRST),
 				sema::Expr(method_this)
 			);
@@ -29222,7 +29287,7 @@ namespace pcit::panther{
 				TermInfo::ValueCategory::BUILTIN_TYPE_METHOD,
 				lhs.isComptime,
 				lhs.ableToBeComptime,
-				TermInfo::ValueState::NOT_APPLICABLE,
+				TermInfo::LifetimeState::NOT_APPLICABLE,
 				TermInfo::BuiltinTypeMethod(method_type, TermInfo::BuiltinTypeMethod::Kind::ARRAY_LAST),
 				sema::Expr(method_this)
 			);
@@ -29263,7 +29328,7 @@ namespace pcit::panther{
 			return sema::Expr(
 				this->context.sema_buffer.createFakeTermInfo(
 					TermInfo::convertValueCategory(lhs.value_category),
-					TermInfo::convertValueState(lhs.value_state),
+					TermInfo::convertLifetimeState(lhs.lifetime_state),
 					array_ref_target_type,
 					lhs_expr,
 					lhs.isComptime,
@@ -29299,7 +29364,7 @@ namespace pcit::panther{
 				TermInfo::ValueCategory::BUILTIN_TYPE_METHOD,
 				lhs.isComptime,
 				lhs.ableToBeComptime,
-				TermInfo::ValueState::NOT_APPLICABLE,
+				TermInfo::LifetimeState::NOT_APPLICABLE,
 				TermInfo::BuiltinTypeMethod(method_type, TermInfo::BuiltinTypeMethod::Kind::ARRAY_REF_SIZE),
 				sema::Expr(method_this)
 			);
@@ -29332,7 +29397,7 @@ namespace pcit::panther{
 				TermInfo::ValueCategory::BUILTIN_TYPE_METHOD,
 				lhs.isComptime,
 				lhs.ableToBeComptime,
-				TermInfo::ValueState::NOT_APPLICABLE,
+				TermInfo::LifetimeState::NOT_APPLICABLE,
 				TermInfo::BuiltinTypeMethod(method_type, TermInfo::BuiltinTypeMethod::Kind::ARRAY_REF_IS_EMPTY),
 				sema::Expr(method_this)
 			);
@@ -29379,7 +29444,7 @@ namespace pcit::panther{
 				TermInfo::ValueCategory::BUILTIN_TYPE_METHOD,
 				false,
 				false,
-				TermInfo::ValueState::NOT_APPLICABLE,
+				TermInfo::LifetimeState::NOT_APPLICABLE,
 				TermInfo::BuiltinTypeMethod(method_type, TermInfo::BuiltinTypeMethod::Kind::ARRAY_REF_DIMENSIONS),
 				sema::Expr(method_this)
 			);
@@ -29424,7 +29489,7 @@ namespace pcit::panther{
 				TermInfo::ValueCategory::BUILTIN_TYPE_METHOD,
 				lhs.isComptime,
 				lhs.ableToBeComptime,
-				TermInfo::ValueState::NOT_APPLICABLE,
+				TermInfo::LifetimeState::NOT_APPLICABLE,
 				TermInfo::BuiltinTypeMethod(method_type, TermInfo::BuiltinTypeMethod::Kind::ARRAY_REF_DATA),
 				sema::Expr(method_this)
 			);
@@ -29480,7 +29545,7 @@ namespace pcit::panther{
 				TermInfo::ValueCategory::BUILTIN_TYPE_METHOD,
 				lhs.isComptime,
 				lhs.ableToBeComptime,
-				TermInfo::ValueState::NOT_APPLICABLE,
+				TermInfo::LifetimeState::NOT_APPLICABLE,
 				TermInfo::BuiltinTypeMethod(method_type, TermInfo::BuiltinTypeMethod::Kind::ARRAY_REF_FIRST),
 				sema::Expr(method_this)
 			);
@@ -29536,7 +29601,7 @@ namespace pcit::panther{
 				TermInfo::ValueCategory::BUILTIN_TYPE_METHOD,
 				lhs.isComptime,
 				lhs.ableToBeComptime,
-				TermInfo::ValueState::NOT_APPLICABLE,
+				TermInfo::LifetimeState::NOT_APPLICABLE,
 				TermInfo::BuiltinTypeMethod(method_type, TermInfo::BuiltinTypeMethod::Kind::ARRAY_REF_LAST),
 				sema::Expr(method_this)
 			);
@@ -29584,7 +29649,7 @@ namespace pcit::panther{
 				TermInfo::ValueCategory::BUILTIN_TYPE_METHOD,
 				lhs.isComptime,
 				lhs.ableToBeComptime,
-				TermInfo::ValueState::NOT_APPLICABLE,
+				TermInfo::LifetimeState::NOT_APPLICABLE,
 				TermInfo::BuiltinTypeMethod(method_type, TermInfo::BuiltinTypeMethod::Kind::ARRAY_REF_SUBARRAY),
 				sema::Expr(method_this)
 			);
@@ -29660,20 +29725,22 @@ namespace pcit::panther{
 				);
 
 			for(
-				const auto& [value_state_id, value_state_info] : current_encapsulating_symbol_level.getValueStateInfos()
+				const auto& [lifetime_state_id, lifetime_state_info]
+				: current_encapsulating_symbol_level.getLifetimeStateInfos()
 			){
-				if(value_state_id.is<sema::Param::ID>() == false){ continue; }
-				if(value_state_info.state == sema::ScopeLevel::ValueState::INIT){ continue; }
+				if(lifetime_state_id.is<sema::Param::ID>() == false){ continue; }
+				if(lifetime_state_info.state == sema::ScopeLevel::LifetimeState::INIT){ continue; }
 
 				const sema::Param& sema_param =
-					this->context.getSemaBuffer().getParam(value_state_id.as<sema::Param::ID>());
+					this->context.getSemaBuffer().getParam(lifetime_state_id.as<sema::Param::ID>());
 
 				const BaseType::Function::Param& type_param = current_func_type.params[sema_param.abiIndex];
 
 				if(type_param.kind != BaseType::Function::Param::Kind::MUT){ continue; }
 
 				this->emit_error(
-					"On function termination, mut parameter must be initialized", value_state_id.as<sema::Param::ID>()
+					"On function termination, mut parameter must be initialized",
+					lifetime_state_id.as<sema::Param::ID>()
 				);
 
 				return evo::resultError;
@@ -29700,17 +29767,17 @@ namespace pcit::panther{
 				sema::ScopeLevel& parent_scope_level = 
 					this->context.sema_buffer.getScopeManager().getLevel(*std::next(this->scope.begin()));
 
-				for(const auto& [value_state_id, value_state_info] : current_scope_level.getValueStateInfos()){
-					if(value_state_info.info.is<sema::ScopeLevel::ValueStateInfo::DeclInfo>()){ continue; }
+				for(const auto& [lifetime_state_id, lifetime_state_info] : current_scope_level.getLifetimeStateInfos()){
+					if(lifetime_state_info.info.is<sema::ScopeLevel::LifetimeStateInfo::DeclInfo>()){ continue; }
 
-					const evo::Expected<void, sema::ScopeLevel::ValueStateID> set_value_state_res =
-						parent_scope_level.setIdentValueStateFromSubScope(
-							value_state_id, value_state_info.state, this->scope.size() - 1
+					const evo::Expected<void, sema::ScopeLevel::LifetimeStateID> set_lifetime_state_res =
+						parent_scope_level.setIdentLifetimeStateFromSubScope(
+							lifetime_state_id, lifetime_state_info.state, this->scope.size() - 1
 						);
 
 
-					if(set_value_state_res.has_value() == false){
-						this->emit_error("Can't determine value state in sub-scope", set_value_state_res.error());
+					if(set_lifetime_state_res.has_value() == false){
+						this->emit_error("Can't determine lifetime state in sub-scope", set_lifetime_state_res.error());
 						return evo::resultError;
 					}
 				}	
@@ -29755,7 +29822,7 @@ namespace pcit::panther{
 	auto SemanticAnalyzer::check_backwards_loop_jump(
 		size_t jump_target_scope_level_index, Diagnostic::Location&& location
 	) -> evo::Result<> {
-		auto decls = std::unordered_map<sema::ScopeLevel::ValueStateID, sema::ScopeLevel::ValueState>();
+		auto decls = std::unordered_map<sema::ScopeLevel::LifetimeStateID, sema::ScopeLevel::LifetimeState>();
 
 		for(size_t i = 0; const sema::ScopeLevel::ID target_scope_level_id : this->scope | std::views::reverse){
 			EVO_DEFER([&](){ i += 1; });
@@ -29763,27 +29830,27 @@ namespace pcit::panther{
 			const sema::ScopeLevel& scope_level =
 				this->context.sema_buffer.getScopeManager().getLevel(target_scope_level_id);
 
-			for(const auto& [value_state_id, value_state_info] : scope_level.getValueStateInfos()){
+			for(const auto& [lifetime_state_id, lifetime_state_info] : scope_level.getLifetimeStateInfos()){
 				if(i <= jump_target_scope_level_index){ // is pre-loop
-					if(value_state_info.info.is<sema::ScopeLevel::ValueStateInfo::ModifyInfo>()){ continue; }
-					decls.emplace(value_state_id, value_state_info.state);
+					if(lifetime_state_info.info.is<sema::ScopeLevel::LifetimeStateInfo::ModifyInfo>()){ continue; }
+					decls.emplace(lifetime_state_id, lifetime_state_info.state);
 
 				}else{
-					if(value_state_info.info.is<sema::ScopeLevel::ValueStateInfo::DeclInfo>()){ continue; }
+					if(lifetime_state_info.info.is<sema::ScopeLevel::LifetimeStateInfo::DeclInfo>()){ continue; }
 
-					const sema::ScopeLevel::ValueStateInfo::ModifyInfo& modify_info =
-						value_state_info.info.as<sema::ScopeLevel::ValueStateInfo::ModifyInfo>();
+					const sema::ScopeLevel::LifetimeStateInfo::ModifyInfo& modify_info =
+						lifetime_state_info.info.as<sema::ScopeLevel::LifetimeStateInfo::ModifyInfo>();
 					if(modify_info.isPotential(i)){ continue; }
 
-					const auto decl_find = decls.find(value_state_id);
+					const auto decl_find = decls.find(lifetime_state_id);
 					if(decl_find == decls.end()){ continue; }
-					if(decl_find->second == value_state_info.state){ continue; }
+					if(decl_find->second == lifetime_state_info.state){ continue; }
 
 					this->emit_error(
-						"Cannot determine value state at loop termination",
-						value_state_id,
+						"Cannot determine lifetime state at loop termination",
+						lifetime_state_id,
 						evo::SmallVector<Diagnostic::Info>{
-							Diagnostic::Info("Note: value state is not consistent between iterations of the loop"),
+							Diagnostic::Info("Note: lifetime state is not consistent between iterations of the loop"),
 							Diagnostic::Info("Loop terminates here:", std::move(location))
 						}
 					);
@@ -30961,7 +31028,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::EPHEMERAL,
 						true,
 						true,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						this->context.getTypeManager().getOrCreateTypeInfo(
 							TypeInfo(BaseType::ID(enum_type.underlyingTypeID))
 						),
@@ -31167,7 +31234,7 @@ namespace pcit::panther{
 
 
 				using ValueCategory = TermInfo::ValueCategory;
-				using ValueState = TermInfo::ValueState;
+				using LifetimeState = TermInfo::LifetimeState;
 
 				switch(sema_var.kind){
 					case AST::VarDef::Kind::VAR: {
@@ -31175,7 +31242,7 @@ namespace pcit::panther{
 							ValueCategory::CONCRETE_MUT,
 							false,
 							false,
-							this->get_ident_value_state(ident_id),
+							this->get_ident_lifetime_state(ident_id),
 							*sema_var.typeID,
 							sema::Expr(ident_id)
 						));
@@ -31186,7 +31253,7 @@ namespace pcit::panther{
 							ValueCategory::CONCRETE_CONST,
 							false,
 							false,
-							this->get_ident_value_state(ident_id),
+							this->get_ident_lifetime_state(ident_id),
 							*sema_var.typeID,
 							sema::Expr(ident_id)
 						));
@@ -31198,7 +31265,7 @@ namespace pcit::panther{
 								ValueCategory::EPHEMERAL,
 								true,
 								true,
-								ValueState::NOT_APPLICABLE,
+								LifetimeState::NOT_APPLICABLE,
 								*sema_var.typeID,
 								sema_var.expr
 							));
@@ -31207,7 +31274,7 @@ namespace pcit::panther{
 								ValueCategory::EPHEMERAL_FLUID,
 								true,
 								true,
-								ValueState::NOT_APPLICABLE,
+								LifetimeState::NOT_APPLICABLE,
 								TermInfo::FluidType{},
 								sema_var.expr
 							));
@@ -31248,7 +31315,7 @@ namespace pcit::panther{
 
 
 				using ValueCategory = TermInfo::ValueCategory;
-				using ValueState = TermInfo::ValueState;
+				using LifetimeState = TermInfo::LifetimeState;
 
 				switch(sema_var.kind){
 					case AST::VarDef::Kind::VAR: {
@@ -31317,7 +31384,7 @@ namespace pcit::panther{
 							ValueCategory::CONCRETE_MUT,
 							false,
 							false,
-							ValueState::NOT_APPLICABLE, 
+							LifetimeState::NOT_APPLICABLE, 
 							*sema_var.typeID,
 							sema::Expr(ident_id)
 						));
@@ -31359,7 +31426,7 @@ namespace pcit::panther{
 							ValueCategory::CONCRETE_CONST,
 							true,
 							true,
-							ValueState::NOT_APPLICABLE,
+							LifetimeState::NOT_APPLICABLE,
 							*sema_var.typeID,
 							sema::Expr(ident_id)
 						));
@@ -31386,7 +31453,7 @@ namespace pcit::panther{
 								ValueCategory::EPHEMERAL,
 								true,
 								true,
-								ValueState::NOT_APPLICABLE,
+								LifetimeState::NOT_APPLICABLE,
 								*sema_var.typeID,
 								sema_var.value.as<sema::Expr>()
 							));
@@ -31395,7 +31462,7 @@ namespace pcit::panther{
 								ValueCategory::EPHEMERAL_FLUID,
 								true,
 								true,
-								ValueState::NOT_APPLICABLE,
+								LifetimeState::NOT_APPLICABLE,
 								TermInfo::FluidType{},
 								sema_var.value.as<sema::Expr>()
 							));
@@ -31465,7 +31532,7 @@ namespace pcit::panther{
 						value_category,
 						false,
 						false,
-						this->get_ident_value_state(ident_id),
+						this->get_ident_lifetime_state(ident_id),
 						param.typeID,
 						sema::Expr(ident_id)
 					)
@@ -31493,7 +31560,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::VARIADIC_PARAM,
 						false,
 						false,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						TermInfo::VariadicParamTypes(std::move(variadic_param_types)),
 						sema::Expr(ident_id)
 					)
@@ -31530,7 +31597,7 @@ namespace pcit::panther{
 						value_category,
 						false,
 						false,
-						this->get_ident_value_state(ident_id.param_id),
+						this->get_ident_lifetime_state(ident_id.param_id),
 						ident_id.type_id,
 						sema::Expr(ident_id.param_id)
 					)
@@ -31550,7 +31617,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::CONCRETE_MUT,
 						false,
 						false,
-						this->get_ident_value_state(ident_id),
+						this->get_ident_lifetime_state(ident_id),
 						return_type.asTypeID(),
 						sema::Expr(ident_id)
 					)
@@ -31569,7 +31636,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::CONCRETE_MUT,
 						false,
 						false,
-						this->get_ident_value_state(ident_id),
+						this->get_ident_lifetime_state(ident_id),
 						error_param.asTypeID(),
 						sema::Expr(ident_id)
 					)
@@ -31584,7 +31651,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::CONCRETE_MUT,
 						false,
 						false,
-						this->get_ident_value_state(ident_id),
+						this->get_ident_lifetime_state(ident_id),
 						sema_block_expr_output.typeID,
 						sema::Expr(ident_id)
 					)
@@ -31597,7 +31664,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::CONCRETE_MUT,
 						false,
 						false,
-						this->get_ident_value_state(ident_id),
+						this->get_ident_lifetime_state(ident_id),
 						except_param.typeID,
 						sema::Expr(ident_id)
 					)
@@ -31612,7 +31679,7 @@ namespace pcit::panther{
 							: TermInfo::ValueCategory::CONCRETE_CONST,
 						false,
 						false,
-						this->get_ident_value_state(ident_id),
+						this->get_ident_lifetime_state(ident_id),
 						for_param.typeID,
 						sema::Expr(ident_id)
 					)
@@ -31653,7 +31720,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::MODULE,
 						true,
 						true,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						ident_id.sourceID,
 						sema::Expr::createModuleIdent(ident_id.tokenID)
 					)
@@ -31694,7 +31761,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::C_FAMILY_MODULE,
 						true,
 						true,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						ident_id.cFamilySourceID,
 						sema::Expr::createModuleIdent(ident_id.tokenID)
 					)
@@ -32191,7 +32258,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::EPHEMERAL,
 						true,
 						true,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						ident_id.typeID,
 						ident_id.value
 					)
@@ -32206,7 +32273,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::EPHEMERAL,
 						true,
 						true,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						ident_id.typeID,
 						ident_id.value
 					)
@@ -32256,7 +32323,7 @@ namespace pcit::panther{
 						TermInfo::ValueCategory::EPHEMERAL,
 						true,
 						true,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						ident_id.typeID,
 						ident_id.value
 					)
@@ -32287,41 +32354,41 @@ namespace pcit::panther{
 			}
 		}
 
-		for(auto& [value_state_id, value_state_info] : current_scope_level.getValueStateInfos()){
-			if(value_state_info.info.is<sema::ScopeLevel::ValueStateInfo::DeclInfo>()){
-				sema::ScopeLevel::ValueStateInfo::DeclInfo& decl_info = 
-					value_state_info.info.as<sema::ScopeLevel::ValueStateInfo::DeclInfo>();
+		for(auto& [lifetime_state_id, lifetime_state_info] : current_scope_level.getLifetimeStateInfos()){
+			if(lifetime_state_info.info.is<sema::ScopeLevel::LifetimeStateInfo::DeclInfo>()){
+				sema::ScopeLevel::LifetimeStateInfo::DeclInfo& decl_info = 
+					lifetime_state_info.info.as<sema::ScopeLevel::LifetimeStateInfo::DeclInfo>();
 
 				if(decl_info.potential_state_change.has_value() == false){ continue; }
 
 				if(decl_info.num_sub_scopes != current_scope_level.numUnterminatedSubScopes()){
 					this->emit_error(
-						"Cannot determine value state from sub-scopes",
-						value_state_id,
+						"Cannot determine lifetime state from sub-scopes",
+						lifetime_state_id,
 						Diagnostic::Info("Sub-scopes end here:", std::move(location))
 					);
 					return evo::resultError;
 				}
 
-				value_state_info.state = *decl_info.potential_state_change;
+				lifetime_state_info.state = *decl_info.potential_state_change;
 				decl_info.potential_state_change.reset();
 				decl_info.num_sub_scopes = 0;
 
 			}else{
 				evo::debugAssert(
-					value_state_info.info.is<sema::ScopeLevel::ValueStateInfo::ModifyInfo>(),
-					"Unknown value state info kind"
+					lifetime_state_info.info.is<sema::ScopeLevel::LifetimeStateInfo::ModifyInfo>(),
+					"Unknown lifetime state info kind"
 				);
 
-				sema::ScopeLevel::ValueStateInfo::ModifyInfo& modify_info = 
-					value_state_info.info.as<sema::ScopeLevel::ValueStateInfo::ModifyInfo>();
+				sema::ScopeLevel::LifetimeStateInfo::ModifyInfo& modify_info = 
+					lifetime_state_info.info.as<sema::ScopeLevel::LifetimeStateInfo::ModifyInfo>();
 
 				if(modify_info.num_sub_scopes == 0){ continue; }
 
 				if(modify_info.num_sub_scopes != current_scope_level.numUnterminatedSubScopes()){
 					this->emit_error(
-						"Cannot determine value state from sub-scopes",
-						value_state_id,
+						"Cannot determine lifetime state from sub-scopes",
+						lifetime_state_id,
 						Diagnostic::Info("Sub-scopes end here:", std::move(location))
 					);
 					return evo::resultError;
@@ -32331,35 +32398,37 @@ namespace pcit::panther{
 				modify_info.scope_level_index -= 1;
 			}
 
-			if(value_state_id.is<sema::ReturnParamAccessorValueStateID>()){
-				switch(value_state_info.state){
-					case sema::ScopeLevel::ValueState::UNINIT:
-					case sema::ScopeLevel::ValueState::MOVED_FROM: {
+			if(lifetime_state_id.is<sema::ReturnParamAccessorLifetimeStateID>()){
+				switch(lifetime_state_info.state){
+					case sema::ScopeLevel::LifetimeState::UNINIT:
+					case sema::ScopeLevel::LifetimeState::MOVED_FROM: {
 						SymbolProc::FuncInfo& func_info = this->symbol_proc.extra_info.as<SymbolProc::FuncInfo>();
 						func_info.num_members_of_initializing_are_uninit += 1;
 
 						if(func_info.num_members_of_initializing_are_uninit == 1){
-							this->set_ident_value_state(
-								value_state_id.as<sema::ReturnParamAccessorValueStateID>().id,
-								sema::ScopeLevel::ValueState::INITIALIZING
+							this->set_ident_lifetime_state(
+								lifetime_state_id.as<sema::ReturnParamAccessorLifetimeStateID>().id,
+								sema::ScopeLevel::LifetimeState::INITIALIZING
 							);
 						}
 					} break;
 
-					case sema::ScopeLevel::ValueState::INIT: {
+					case sema::ScopeLevel::LifetimeState::INIT: {
 						SymbolProc::FuncInfo& func_info = this->symbol_proc.extra_info.as<SymbolProc::FuncInfo>();
 						func_info.num_members_of_initializing_are_uninit -= 1;
 
 						if(func_info.num_members_of_initializing_are_uninit == 0){
-							this->set_ident_value_state(
-								value_state_id.as<sema::ReturnParamAccessorValueStateID>().id,
-								sema::ScopeLevel::ValueState::INIT
+							this->set_ident_lifetime_state(
+								lifetime_state_id.as<sema::ReturnParamAccessorLifetimeStateID>().id,
+								sema::ScopeLevel::LifetimeState::INIT
 							);
 						}
 					} break;
 
-					case sema::ScopeLevel::ValueState::UNINIT_WITH_DEFAULT: evo::debugFatalBreak("Invalid value state");
-					case sema::ScopeLevel::ValueState::INITIALIZING: evo::debugFatalBreak("Invalid value state");
+					case sema::ScopeLevel::LifetimeState::UNINIT_WITH_DEFAULT:
+						evo::debugFatalBreak("Invalid lifetime state");
+					case sema::ScopeLevel::LifetimeState::INITIALIZING:
+						evo::debugFatalBreak("Invalid lifetime state");
 				}
 			}
 		}
@@ -32370,51 +32439,81 @@ namespace pcit::panther{
 
 
 
-	auto SemanticAnalyzer::get_ident_value_state(sema::ScopeLevel::ValueStateID value_state_id)
-	-> TermInfo::ValueState {
+	auto SemanticAnalyzer::get_ident_lifetime_state(sema::ScopeLevel::LifetimeStateID lifetime_state_id)
+	-> TermInfo::LifetimeState {
 		for(size_t scope_level_index = this->scope.size() - 1; const sema::ScopeLevel::ID scope_id : this->scope){
 			const sema::ScopeLevel& scope_level = this->context.sema_buffer.getScopeManager().getLevel(scope_id);
 
-			const std::optional<sema::ScopeLevel::ValueState> value_state =
-				scope_level.getIdentValueState(value_state_id, scope_level_index);
+			const std::optional<sema::ScopeLevel::LifetimeState> lifetime_state =
+				scope_level.getIdentLifetimeState(lifetime_state_id, scope_level_index);
 
 
-			if(value_state.has_value()){
-				switch(*value_state){
-					case sema::ScopeLevel::ValueState::INIT:                return TermInfo::ValueState::INIT;
-					case sema::ScopeLevel::ValueState::INITIALIZING:        return TermInfo::ValueState::INITIALIZING;
-					case sema::ScopeLevel::ValueState::UNINIT:              return TermInfo::ValueState::UNINIT;
-					case sema::ScopeLevel::ValueState::UNINIT_WITH_DEFAULT: return TermInfo::ValueState::UNINIT;
-					case sema::ScopeLevel::ValueState::MOVED_FROM:          return TermInfo::ValueState::MOVED_FROM;
+			if(lifetime_state.has_value()){
+				if(this->symbol_proc.extra_info.as<SymbolProc::FuncInfo>().defer_depth > 0){
+					bool found_defer_main_scope = false;
+					for(const sema::ScopeLevel::ID scope_id_for_defer : this->scope){
+						if(found_defer_main_scope){
+							sema::ScopeLevel& scope_level_for_defer =
+								this->context.sema_buffer.getScopeManager().getLevel(scope_id_for_defer);
+							
+							scope_level_for_defer.addLifetimeStateOfValueInDefer(lifetime_state_id, *lifetime_state);
+
+							break;
+
+						}else{
+							const sema::ScopeLevel& scope_level_for_defer =
+								this->context.sema_buffer.getScopeManager().getLevel(scope_id_for_defer);
+
+							found_defer_main_scope = scope_level_for_defer.isDeferMainScope();
+						}
+					}
 				}
-				evo::debugFatalBreak("unknown value state");
+
+				switch(*lifetime_state){
+					case sema::ScopeLevel::LifetimeState::INIT:
+						return TermInfo::LifetimeState::INIT;
+
+					case sema::ScopeLevel::LifetimeState::INITIALIZING:
+						return TermInfo::LifetimeState::INITIALIZING;
+
+					case sema::ScopeLevel::LifetimeState::UNINIT:
+						return TermInfo::LifetimeState::UNINIT;
+
+					case sema::ScopeLevel::LifetimeState::UNINIT_WITH_DEFAULT:
+						return TermInfo::LifetimeState::UNINIT;
+
+					case sema::ScopeLevel::LifetimeState::MOVED_FROM:
+						return TermInfo::LifetimeState::MOVED_FROM;
+				}
+				evo::debugFatalBreak("unknown lifetime state");
 			}
 
 			scope_level_index -= 1;
 		}
 
-		return TermInfo::ValueState::NOT_APPLICABLE;
+		return TermInfo::LifetimeState::NOT_APPLICABLE;
 	}
 
 
 
-	auto SemanticAnalyzer::ident_value_state_is_uninit_with_default(sema::ScopeLevel::ValueStateID value_state_id)
-	-> bool {
+	auto SemanticAnalyzer::ident_lifetime_state_is_uninit_with_default(
+		sema::ScopeLevel::LifetimeStateID lifetime_state_id
+	) -> bool {
 		for(size_t scope_level_index = this->scope.size() - 1; const sema::ScopeLevel::ID scope_id : this->scope){
 			const sema::ScopeLevel& scope_level = this->context.sema_buffer.getScopeManager().getLevel(scope_id);
 
-			const std::optional<sema::ScopeLevel::ValueState> value_state =
-				scope_level.getIdentValueState(value_state_id, scope_level_index);
+			const std::optional<sema::ScopeLevel::LifetimeState> lifetime_state =
+				scope_level.getIdentLifetimeState(lifetime_state_id, scope_level_index);
 
-			if(value_state.has_value()){
-				switch(*value_state){
-					case sema::ScopeLevel::ValueState::INIT:                return false;
-					case sema::ScopeLevel::ValueState::INITIALIZING:        return false;
-					case sema::ScopeLevel::ValueState::UNINIT:              return false;
-					case sema::ScopeLevel::ValueState::UNINIT_WITH_DEFAULT: return true;
-					case sema::ScopeLevel::ValueState::MOVED_FROM:          return false;
+			if(lifetime_state.has_value()){
+				switch(*lifetime_state){
+					case sema::ScopeLevel::LifetimeState::INIT:                return false;
+					case sema::ScopeLevel::LifetimeState::INITIALIZING:        return false;
+					case sema::ScopeLevel::LifetimeState::UNINIT:              return false;
+					case sema::ScopeLevel::LifetimeState::UNINIT_WITH_DEFAULT: return true;
+					case sema::ScopeLevel::LifetimeState::MOVED_FROM:          return false;
 				}
-				evo::debugFatalBreak("unknown value state");
+				evo::debugFatalBreak("unknown lifetime state");
 			}
 		}
 
@@ -32423,14 +32522,14 @@ namespace pcit::panther{
 
 
 
-	auto SemanticAnalyzer::add_ident_value_state(
-		sema::ScopeLevel::ValueStateID value_state_id, sema::ScopeLevel::ValueState value_state
+	auto SemanticAnalyzer::add_ident_lifetime_state(
+		sema::ScopeLevel::LifetimeStateID lifetime_state_id, sema::ScopeLevel::LifetimeState lifetime_state
 	) -> void {
 		sema::ScopeLevel& current_scope_level = this->get_current_scope_level();
 
-		current_scope_level.addIdentValueState(value_state_id, value_state);
+		current_scope_level.addIdentLifetimeState(lifetime_state_id, lifetime_state);
 
-		value_state_id.visit([&](const auto& id) -> void {
+		lifetime_state_id.visit([&](const auto& id) -> void {
 			using IDType = std::decay_t<decltype(id)>;
 
 			if constexpr(
@@ -32438,7 +32537,7 @@ namespace pcit::panther{
 				|| std::is_same<IDType, sema::ReturnParam::ID>()
 				|| std::is_same<IDType, sema::ErrorReturnParam::ID>()
 				|| std::is_same<IDType, sema::BlockExprOutput::ID>()
-				|| std::is_same<IDType, sema::SpecialMemberThisAccessorValueStateID>()
+				|| std::is_same<IDType, sema::SpecialMemberThisAccessorLifetimeStateID>()
 			){
 				auto type_id = std::optional<TypeInfo::ID>();
 				auto expr = std::optional<evo::Variant<sema::Expr, sema::OpDeleteThisAccessor>>();
@@ -32470,7 +32569,7 @@ namespace pcit::panther{
 					type_id = this->context.getSemaBuffer().getBlockExprOutput(id).typeID;
 					expr = sema::Expr(id);
 
-				}else if constexpr(std::is_same<IDType, sema::SpecialMemberThisAccessorValueStateID>()){
+				}else if constexpr(std::is_same<IDType, sema::SpecialMemberThisAccessorLifetimeStateID>()){
 					const BaseType::Function& current_func_type =
 						this->context.getTypeManager().getFunction(this->get_current_func().typeID);
 					const TypeInfo& this_type =
@@ -32486,24 +32585,25 @@ namespace pcit::panther{
 				}
 
 
-				switch(value_state){
-					case sema::ScopeLevel::ValueState::UNINIT: case sema::ScopeLevel::ValueState::UNINIT_WITH_DEFAULT: {
+				switch(lifetime_state){
+					case sema::ScopeLevel::LifetimeState::UNINIT:
+					case sema::ScopeLevel::LifetimeState::UNINIT_WITH_DEFAULT: {
 						// do nothing...
 					} break;
 
-					case sema::ScopeLevel::ValueState::INIT: {
+					case sema::ScopeLevel::LifetimeState::INIT: {
 						current_scope_level.stmtBlock().emplace_back(
 							this->context.sema_buffer.createLifetimeStart(*expr, *type_id)
 						);
 					} break;
 
-					case sema::ScopeLevel::ValueState::INITIALIZING: {
+					case sema::ScopeLevel::LifetimeState::INITIALIZING: {
 						current_scope_level.stmtBlock().emplace_back(
 							this->context.sema_buffer.createLifetimeStart(*expr, *type_id)
 						);
 					} break;
 
-					case sema::ScopeLevel::ValueState::MOVED_FROM: {
+					case sema::ScopeLevel::LifetimeState::MOVED_FROM: {
 						evo::debugAssert("Should never start life as moved from");
 					} break;
 				}
@@ -32511,14 +32611,14 @@ namespace pcit::panther{
 		});
 	}
 
-	auto SemanticAnalyzer::set_ident_value_state(
-		sema::ScopeLevel::ValueStateID value_state_id, sema::ScopeLevel::ValueState value_state
+	auto SemanticAnalyzer::set_ident_lifetime_state(
+		sema::ScopeLevel::LifetimeStateID lifetime_state_id, sema::ScopeLevel::LifetimeState lifetime_state
 	) -> void {
 		sema::ScopeLevel& current_scope_level = this->get_current_scope_level();
 
-		current_scope_level.setIdentValueState(value_state_id, value_state, this->scope.size() - 1);
+		current_scope_level.setIdentLifetimeState(lifetime_state_id, lifetime_state, this->scope.size() - 1);
 
-		value_state_id.visit([&](const auto& id) -> void {
+		lifetime_state_id.visit([&](const auto& id) -> void {
 			using IDType = std::decay_t<decltype(id)>;
 
 			if constexpr(
@@ -32526,7 +32626,7 @@ namespace pcit::panther{
 				|| std::is_same<IDType, sema::ReturnParam::ID>()
 				|| std::is_same<IDType, sema::ErrorReturnParam::ID>()
 				|| std::is_same<IDType, sema::BlockExprOutput::ID>()
-				|| std::is_same<IDType, sema::SpecialMemberThisAccessorValueStateID>()
+				|| std::is_same<IDType, sema::SpecialMemberThisAccessorLifetimeStateID>()
 			){
 				auto type_id = std::optional<TypeInfo::ID>();
 				auto expr = std::optional<evo::Variant<sema::Expr, sema::OpDeleteThisAccessor>>();
@@ -32558,7 +32658,7 @@ namespace pcit::panther{
 					type_id = this->context.getSemaBuffer().getBlockExprOutput(id).typeID;
 					expr = sema::Expr(id);
 
-				}else if constexpr(std::is_same<IDType, sema::SpecialMemberThisAccessorValueStateID>()){
+				}else if constexpr(std::is_same<IDType, sema::SpecialMemberThisAccessorLifetimeStateID>()){
 					const BaseType::Function& current_func_type =
 						this->context.getTypeManager().getFunction(this->get_current_func().typeID);
 					const TypeInfo& this_type =
@@ -32574,26 +32674,26 @@ namespace pcit::panther{
 				}
 
 
-				switch(value_state){
-					case sema::ScopeLevel::ValueState::UNINIT: {
+				switch(lifetime_state){
+					case sema::ScopeLevel::LifetimeState::UNINIT: {
 						current_scope_level.stmtBlock().emplace_back(
 							this->context.sema_buffer.createLifetimeEnd(*expr, *type_id)
 						);
 					} break;
 
-					case sema::ScopeLevel::ValueState::INIT: {
+					case sema::ScopeLevel::LifetimeState::INIT: {
 						current_scope_level.stmtBlock().emplace_back(
 							this->context.sema_buffer.createLifetimeStart(*expr, *type_id)
 						);
 					} break;
 
-					case sema::ScopeLevel::ValueState::INITIALIZING: {
+					case sema::ScopeLevel::LifetimeState::INITIALIZING: {
 						current_scope_level.stmtBlock().emplace_back(
 							this->context.sema_buffer.createLifetimeStart(*expr, *type_id)
 						);
 					} break;
 
-					case sema::ScopeLevel::ValueState::MOVED_FROM: {
+					case sema::ScopeLevel::LifetimeState::MOVED_FROM: {
 						current_scope_level.stmtBlock().emplace_back(
 							this->context.sema_buffer.createLifetimeEnd(*expr, *type_id)
 						);
@@ -32604,12 +32704,12 @@ namespace pcit::panther{
 	}
 
 
-	auto SemanticAnalyzer::set_ident_value_state_if_needed(
-		sema::Expr target, sema::ScopeLevel::ValueState value_state, Diagnostic::Location location
+	auto SemanticAnalyzer::set_ident_lifetime_state_if_needed(
+		sema::Expr target, sema::ScopeLevel::LifetimeState lifetime_state, Diagnostic::Location location
 	) -> evo::Result<> {
 		switch(target.kind()){
 			case sema::Expr::Kind::PARAM: {
-				this->set_ident_value_state(target.paramID(), value_state);
+				this->set_ident_lifetime_state(target.paramID(), lifetime_state);
 				return evo::Result<>();
 			} break;
 
@@ -32634,14 +32734,14 @@ namespace pcit::panther{
 
 					for(int32_t i = int32_t(output_struct_type.memberVars.size() - 1); i >= 0; i-=1){
 						const auto accessor_id =
-							sema::ReturnParamAccessorValueStateID(target.returnParamID(), uint32_t(i));
+							sema::ReturnParamAccessorLifetimeStateID(target.returnParamID(), uint32_t(i));
 
-						switch(this->get_ident_value_state(accessor_id)){
-							case TermInfo::ValueState::UNINIT: case TermInfo::ValueState::MOVED_FROM: {
-								this->set_ident_value_state(accessor_id, value_state);
+						switch(this->get_ident_lifetime_state(accessor_id)){
+							case TermInfo::LifetimeState::UNINIT: case TermInfo::LifetimeState::MOVED_FROM: {
+								this->set_ident_lifetime_state(accessor_id, lifetime_state);
 							} break;
 
-							case TermInfo::ValueState::INIT: {
+							case TermInfo::LifetimeState::INIT: {
 								this->emit_error(
 									"Cannot direct initialize output of special member function when one (or more) of "
 										"its members was already initialized",
@@ -32650,8 +32750,10 @@ namespace pcit::panther{
 								return evo::resultError;
 							} break;
 
-							case TermInfo::ValueState::INITIALIZING: case TermInfo::ValueState::NOT_APPLICABLE: {
-								evo::debugFatalBreak("Special func output member should never be in this value state");
+							case TermInfo::LifetimeState::INITIALIZING: case TermInfo::LifetimeState::NOT_APPLICABLE: {
+								evo::debugFatalBreak(
+									"Special func output member should never be in this lifetime state"
+								);
 							} break;
 						}
 					}
@@ -32660,44 +32762,44 @@ namespace pcit::panther{
 					func_info.num_members_of_initializing_are_uninit = 0;
 				}
 
-				this->set_ident_value_state(target.returnParamID(), value_state);
+				this->set_ident_lifetime_state(target.returnParamID(), lifetime_state);
 				return evo::Result<>();
 			} break;
 
 			case sema::Expr::Kind::ERROR_RETURN_PARAM: {
-				this->set_ident_value_state(target.errorReturnParamID(), value_state);
+				this->set_ident_lifetime_state(target.errorReturnParamID(), lifetime_state);
 				return evo::Result<>();
 			} break;
 
 			case sema::Expr::Kind::BLOCK_EXPR_OUTPUT: {
-				this->set_ident_value_state(target.blockExprOutputID(), value_state);
+				this->set_ident_lifetime_state(target.blockExprOutputID(), lifetime_state);
 				return evo::Result<>();
 			} break;
 
 			case sema::Expr::Kind::EXCEPT_PARAM: {
-				this->set_ident_value_state(target.exceptParamID(), value_state);
+				this->set_ident_lifetime_state(target.exceptParamID(), lifetime_state);
 				return evo::Result<>();
 			} break;
 
 			case sema::Expr::Kind::FOR_PARAM: {
-				this->set_ident_value_state(target.forParamID(), value_state);
+				this->set_ident_lifetime_state(target.forParamID(), lifetime_state);
 				return evo::Result<>();
 			} break;
 
 			case sema::Expr::Kind::VAR: {
-				this->set_ident_value_state(target.varID(), value_state);
+				this->set_ident_lifetime_state(target.varID(), lifetime_state);
 				return evo::Result<>();
 			} break;
 
 			case sema::Expr::Kind::ADDR_OF: {
 				const sema::Expr& addr_of_target = this->context.getSemaBuffer().getAddrOf(target.addrOfID());
-				this->set_ident_value_state_if_needed(addr_of_target, value_state, location);
+				this->set_ident_lifetime_state_if_needed(addr_of_target, lifetime_state, location);
 				return evo::Result<>();
 			} break;
 
 			case sema::Expr::Kind::DEREF: {
 				const sema::Deref& deref = this->context.getSemaBuffer().getDeref(target.derefID());
-				this->set_ident_value_state_if_needed(deref.expr, value_state, location);
+				this->set_ident_lifetime_state_if_needed(deref.expr, lifetime_state, location);
 				return evo::Result<>();
 			} break;
 
@@ -32723,8 +32825,8 @@ namespace pcit::panther{
 							return evo::Result<>();
 						}
 
-						this->set_ident_value_state(
-							sema::SpecialMemberThisAccessorValueStateID(accessor.memberABIIndex), value_state
+						this->set_ident_lifetime_state(
+							sema::SpecialMemberThisAccessorLifetimeStateID(accessor.memberABIIndex), lifetime_state
 						);
 
 						return evo::Result<>();
@@ -32744,11 +32846,11 @@ namespace pcit::panther{
 						}
 
 
-						this->set_ident_value_state(
-							sema::ReturnParamAccessorValueStateID(
+						this->set_ident_lifetime_state(
+							sema::ReturnParamAccessorLifetimeStateID(
 								accessor.target.returnParamID(), accessor.memberABIIndex
 							),
-							value_state
+							lifetime_state
 						);
 
 
@@ -32757,8 +32859,8 @@ namespace pcit::panther{
 							func_info.num_members_of_initializing_are_uninit -= 1;
 
 							if(func_info.num_members_of_initializing_are_uninit == 0){
-								this->set_ident_value_state(
-									accessor.target.returnParamID(), sema::ScopeLevel::ValueState::INIT
+								this->set_ident_lifetime_state(
+									accessor.target.returnParamID(), sema::ScopeLevel::LifetimeState::INIT
 								);
 							}
 						}
@@ -32805,7 +32907,7 @@ namespace pcit::panther{
 	}
 
 
-	auto SemanticAnalyzer::set_assigment_value_state(const TermInfo& lhs, const AST::Infix& ast_infix)
+	auto SemanticAnalyzer::set_assigment_lifetime_state(const TermInfo& lhs, const AST::Infix& ast_infix)
 	-> evo::Result<> {
 		switch(lhs.getExpr().kind()){
 			case sema::Expr::Kind::VAR: {
@@ -32813,22 +32915,22 @@ namespace pcit::panther{
 			} break;
 
 			case sema::Expr::Kind::DEREF: {
-				if(lhs.value_state != TermInfo::ValueState::UNINIT){ break; }
+				if(lhs.lifetime_state != TermInfo::LifetimeState::UNINIT){ break; }
 
 				const sema::Deref& sema_deref = this->context.getSemaBuffer().getDeref(lhs.getExpr().derefID());
 
 				switch(sema_deref.expr.kind()){
 					case sema::Expr::Kind::VAR: {
 						if(
-							this->get_ident_value_state(sema::UninitPtrLocalVar(sema_deref.expr.varID()))
-								== TermInfo::ValueState::INIT
+							this->get_ident_lifetime_state(sema::UninitPtrLocalVar(sema_deref.expr.varID()))
+								== TermInfo::LifetimeState::INIT
 						){
 							this->emit_error("The pointee was already initialized", ast_infix.lhs);
 							return evo::resultError;
 						}
 
-						this->set_ident_value_state(
-							sema::UninitPtrLocalVar(sema_deref.expr.varID()), sema::ScopeLevel::ValueState::INIT
+						this->set_ident_lifetime_state(
+							sema::UninitPtrLocalVar(sema_deref.expr.varID()), sema::ScopeLevel::LifetimeState::INIT
 						);
 					} break;
 
@@ -32880,8 +32982,8 @@ namespace pcit::panther{
 
 
 		if(lhs.isUninitialized()){
-			if(this->set_ident_value_state_if_needed(
-				lhs.getExpr(), sema::ScopeLevel::ValueState::INIT, ast_infix.rhs
+			if(this->set_ident_lifetime_state_if_needed(
+				lhs.getExpr(), sema::ScopeLevel::LifetimeState::INIT, ast_infix.rhs
 			).isError()){
 				return evo::resultError;
 			}
@@ -32889,6 +32991,64 @@ namespace pcit::panther{
 
 		return evo::Result<>();
 	}
+
+
+
+	auto SemanticAnalyzer::check_lifetime_state_of_values_in_defer_for_scope_level(
+		const sema::ScopeLevel& scope_level, Diagnostic::Location location
+	) -> evo::Result<> {
+		for(
+			const sema::ScopeLevel::LifetimeStateOfValueInDefer& lsovid : scope_level.getLifetimeStateOfValuesInDefer()
+		){
+			const TermInfo::LifetimeState expected_lifetime_state = [&]() -> TermInfo::LifetimeState {
+				switch(lsovid.lifetime_state){
+					case sema::ScopeLevel::LifetimeState::UNINIT:
+						return TermInfo::LifetimeState::UNINIT;
+
+					case sema::ScopeLevel::LifetimeState::UNINIT_WITH_DEFAULT:
+						return TermInfo::LifetimeState::UNINIT;
+
+					case sema::ScopeLevel::LifetimeState::INIT:
+						return TermInfo::LifetimeState::INIT;
+
+					case sema::ScopeLevel::LifetimeState::INITIALIZING:
+						return TermInfo::LifetimeState::INITIALIZING;
+
+					case sema::ScopeLevel::LifetimeState::MOVED_FROM:
+						return TermInfo::LifetimeState::UNINIT;
+				}
+
+				evo::unreachable();
+			}();
+
+			const TermInfo::LifetimeState got_lifetime_state = [&]() -> TermInfo::LifetimeState {
+				switch(this->get_ident_lifetime_state(lsovid.id)){
+					case TermInfo::LifetimeState::NOT_APPLICABLE: evo::debugFatalBreak("Assumed not possible");
+					case TermInfo::LifetimeState::INIT:           return TermInfo::LifetimeState::INIT;
+					case TermInfo::LifetimeState::INITIALIZING:   return TermInfo::LifetimeState::INITIALIZING;
+					case TermInfo::LifetimeState::UNINIT:         return TermInfo::LifetimeState::UNINIT;
+					case TermInfo::LifetimeState::MOVED_FROM:     return TermInfo::LifetimeState::UNINIT;
+				}
+
+				evo::unreachable();
+			}();
+
+
+			if(expected_lifetime_state != got_lifetime_state){
+				this->emit_error(
+					"Lifetime state of value when used in defer block is not compatible to "
+						"the state when the defer is executed",
+					lsovid.id,
+					Diagnostic::Info("Defer is executed here", location)
+				);
+				return evo::resultError;
+			}
+		}
+
+		return evo::Result<>();
+	}
+
+
 
 
 
@@ -33212,7 +33372,7 @@ namespace pcit::panther{
 						value_category,
 						false,
 						false,
-						TermInfo::ValueState::NOT_APPLICABLE,
+						TermInfo::LifetimeState::NOT_APPLICABLE,
 						expanded_pack_types.type_ids[expanded_pack_param_i],
 						arg.getPackExpansionExprs()[expanded_pack_param_i]
 					);
@@ -34734,12 +34894,12 @@ namespace pcit::panther{
 
 
 		if(method_this_term_info.has_value()){
-			switch(method_this_term_info->value_state){
-				case TermInfo::ValueState::NOT_APPLICABLE: case TermInfo::ValueState::INIT: {
+			switch(method_this_term_info->lifetime_state){
+				case TermInfo::LifetimeState::NOT_APPLICABLE: case TermInfo::LifetimeState::INIT: {
 					// Ok
 				} break;
 
-				case TermInfo::ValueState::INITIALIZING: {
+				case TermInfo::LifetimeState::INITIALIZING: {
 					this->emit_error(
 						"LHS of method call must be initialized",
 						func_call.target,
@@ -34748,12 +34908,12 @@ namespace pcit::panther{
 					return evo::Unexpected(Result::ERROR);
 				} break;
 
-				case TermInfo::ValueState::UNINIT: {
+				case TermInfo::LifetimeState::UNINIT: {
 					this->emit_error("LHS of method call must be initialized", func_call.target);
 					return evo::Unexpected(Result::ERROR);
 				} break;
 
-				case TermInfo::ValueState::MOVED_FROM: {
+				case TermInfo::LifetimeState::MOVED_FROM: {
 					this->emit_error(
 						"LHS of method call must be initialized",
 						func_call.target,
@@ -34815,8 +34975,8 @@ namespace pcit::panther{
 				}
 			}else{
 				if(
-					arg_term_info.value_state != TermInfo::ValueState::INIT
-					&& arg_term_info.value_state != TermInfo::ValueState::NOT_APPLICABLE
+					arg_term_info.lifetime_state != TermInfo::LifetimeState::INIT
+					&& arg_term_info.lifetime_state != TermInfo::LifetimeState::NOT_APPLICABLE
 				){
 					this->emit_error("Arguments to functions must be initialized", func_call.args[i].value);
 					return evo::Unexpected(Result::ERROR);
@@ -39155,7 +39315,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			false,
 			expr.ableToBeComptime,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			selected_overload_type.returnTypes[0].asTypeID(),
 			sema::Expr(
 				this->context.sema_buffer.createFuncCall(
@@ -39637,7 +39797,7 @@ namespace pcit::panther{
 				TermInfo::ValueCategory::EPHEMERAL,
 				IS_COMPTIME,
 				init_value.ableToBeComptime,
-				TermInfo::ValueState::NOT_APPLICABLE,
+				TermInfo::LifetimeState::NOT_APPLICABLE,
 				target_type_info_id,
 				sema::Expr(
 					this->context.sema_buffer.createUnionDesignatedInitNew(init_value.getExpr(), union_id, uint32_t(i))

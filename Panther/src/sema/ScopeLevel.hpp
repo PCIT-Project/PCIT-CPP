@@ -25,17 +25,17 @@ namespace pcit::panther{
 
 namespace pcit::panther::sema{
 
-	struct ReturnParamAccessorValueStateID{
+	struct ReturnParamAccessorLifetimeStateID{
 		ReturnParamID id;
 		uint32_t index;
 
-		[[nodiscard]] auto operator==(const ReturnParamAccessorValueStateID&) const -> bool = default;
+		[[nodiscard]] auto operator==(const ReturnParamAccessorLifetimeStateID&) const -> bool = default;
 	};
 
-	struct SpecialMemberThisAccessorValueStateID{ // this.[MEMBER] in overload operator [delete] and [move]
+	struct SpecialMemberThisAccessorLifetimeStateID{ // this.[MEMBER] in overload operator [delete] and [move]
 		uint32_t abiIndex;
 
-		[[nodiscard]] auto operator==(const SpecialMemberThisAccessorValueStateID&) const -> bool = default;
+		[[nodiscard]] auto operator==(const SpecialMemberThisAccessorLifetimeStateID&) const -> bool = default;
 	};
 
 	struct UninitPtrLocalVar{
@@ -50,8 +50,8 @@ namespace pcit::panther::sema{
 namespace std{
 
 	template<>
-	struct hash<pcit::panther::sema::ReturnParamAccessorValueStateID>{
-		auto operator()(pcit::panther::sema::ReturnParamAccessorValueStateID id) const noexcept -> size_t {
+	struct hash<pcit::panther::sema::ReturnParamAccessorLifetimeStateID>{
+		auto operator()(pcit::panther::sema::ReturnParamAccessorLifetimeStateID id) const noexcept -> size_t {
 			return evo::hashCombine(
 				std::hash<pcit::panther::sema::ReturnParamID>{}(id.id), std::hash<uint32_t>{}(id.index)
 			);
@@ -59,8 +59,8 @@ namespace std{
 	};
 
 	template<>
-	struct hash<pcit::panther::sema::SpecialMemberThisAccessorValueStateID>{
-		auto operator()(pcit::panther::sema::SpecialMemberThisAccessorValueStateID id) const noexcept -> size_t {
+	struct hash<pcit::panther::sema::SpecialMemberThisAccessorLifetimeStateID>{
+		auto operator()(pcit::panther::sema::SpecialMemberThisAccessorLifetimeStateID id) const noexcept -> size_t {
 			return std::hash<uint32_t>{}(id.abiIndex);
 		};
 	};
@@ -204,7 +204,7 @@ namespace pcit::panther::sema{
 				NoLabelNode, sema::BlockExprID, sema::WhileID, sema::ForID, sema::ForUnrollID
 			>;
 
-			using ValueStateID = evo::Variant<
+			using LifetimeStateID = evo::Variant<
 				sema::VarID,
 				sema::ParamID,
 				sema::ReturnParamID,
@@ -212,11 +212,11 @@ namespace pcit::panther::sema{
 				sema::BlockExprOutputID,
 				sema::ExceptParamID,
 				sema::ForParamID,
-				ReturnParamAccessorValueStateID,
-				SpecialMemberThisAccessorValueStateID,
+				ReturnParamAccessorLifetimeStateID,
+				SpecialMemberThisAccessorLifetimeStateID,
 				UninitPtrLocalVar
 			>;
-			enum class ValueState{
+			enum class LifetimeState{
 				UNINIT,
 				UNINIT_WITH_DEFAULT,
 				INIT,
@@ -224,9 +224,9 @@ namespace pcit::panther::sema{
 				MOVED_FROM,
 			};
 
-			struct ValueStateInfo{
+			struct LifetimeStateInfo{
 				struct DeclInfo{
-					std::optional<ValueState> potential_state_change = std::nullopt;
+					std::optional<LifetimeState> potential_state_change = std::nullopt;
 					unsigned num_sub_scopes = 0;
 				};
 
@@ -240,7 +240,7 @@ namespace pcit::panther::sema{
 				};
 
 
-				ValueState state;
+				LifetimeState state;
 				evo::Variant<DeclInfo, ModifyInfo> info;
 			};
 
@@ -417,20 +417,31 @@ namespace pcit::panther::sema{
 				-> evo::IterRange<std::unordered_map<std::string_view, IdentID>::const_iterator>;
 
 
-			auto addIdentValueState(ValueStateID value_state_id, ValueState state) -> void;
-			auto setIdentValueState(ValueStateID value_state_id, ValueState state, size_t this_scope_level_index)
-				-> void;
-			[[nodiscard]] auto setIdentValueStateFromSubScope(
-				ValueStateID value_state_id, ValueState state, size_t scope_level_index_where_set
-			) -> evo::Expected<void, ValueStateID>;
-			[[nodiscard]] auto getIdentValueState(ValueStateID value_state_id, size_t this_scope_level_index) const
-				-> std::optional<ValueState>;
+			auto addIdentLifetimeState(LifetimeStateID lifetime_state_id, LifetimeState state) -> void;
+			auto setIdentLifetimeState(
+				LifetimeStateID lifetime_state_id, LifetimeState state, size_t this_scope_level_index
+			) -> void;
+			[[nodiscard]] auto setIdentLifetimeStateFromSubScope(
+				LifetimeStateID lifetime_state_id, LifetimeState state, size_t scope_level_index_where_set
+			) -> evo::Expected<void, LifetimeStateID>;
+			[[nodiscard]] auto getIdentLifetimeState(
+				LifetimeStateID lifetime_state_id, size_t this_scope_level_index
+			) const -> std::optional<LifetimeState>;
 
-			[[nodiscard]] auto getValueStateInfos() const
-				-> evo::IterRange<std::unordered_map<ValueStateID, ValueStateInfo>::const_iterator>;
+			[[nodiscard]] auto getLifetimeStateInfos() const
+				-> evo::IterRange<std::unordered_map<LifetimeStateID, LifetimeStateInfo>::const_iterator>;
 
-			[[nodiscard]] auto getValueStateInfos()
-				-> evo::IterRange<std::unordered_map<ValueStateID, ValueStateInfo>::iterator>;
+			[[nodiscard]] auto getLifetimeStateInfos()
+				-> evo::IterRange<std::unordered_map<LifetimeStateID, LifetimeStateInfo>::iterator>;
+
+
+			auto addLifetimeStateOfValueInDefer(LifetimeStateID id, LifetimeState lifetime_state) -> void;
+
+			struct LifetimeStateOfValueInDefer{
+				LifetimeStateID id;
+				LifetimeState lifetime_state;
+			};
+			[[nodiscard]] auto getLifetimeStateOfValuesInDefer() const -> evo::ArrayProxy<LifetimeStateOfValueInDefer>;
 
 
 		public:
@@ -459,8 +470,10 @@ namespace pcit::panther::sema{
 			mutable evo::SpinLock sub_scopes_and_stmt_block_lock{};
 
 
-			std::unordered_map<ValueStateID, ValueStateInfo> value_states{};
-			mutable evo::SpinLock value_states_lock{};
+			std::unordered_map<LifetimeStateID, LifetimeStateInfo> lifetime_states{};
+			mutable evo::SpinLock lifetime_states_lock{};
+
+			evo::SmallVector<LifetimeStateOfValueInDefer, 4> lifetime_states_of_value_in_defer;
 
 	};
 

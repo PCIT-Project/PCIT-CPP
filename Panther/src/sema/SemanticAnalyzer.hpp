@@ -577,33 +577,38 @@ namespace pcit::panther{
 			//////////////////
 			// value states
 
-			auto add_ident_value_state(
-				sema::ScopeLevel::ValueStateID value_state_id, sema::ScopeLevel::ValueState value_state
+			auto add_ident_lifetime_state(
+				sema::ScopeLevel::LifetimeStateID lifetime_state_id, sema::ScopeLevel::LifetimeState lifetime_state
 			) -> void;
 
-			[[nodiscard]] auto get_ident_value_state(sema::ScopeLevel::ValueStateID value_state_id)
-				-> TermInfo::ValueState;
+			[[nodiscard]] auto get_ident_lifetime_state(sema::ScopeLevel::LifetimeStateID lifetime_state_id)
+				-> TermInfo::LifetimeState;
 
-			[[nodiscard]] auto ident_value_state_is_uninit_with_default(sema::ScopeLevel::ValueStateID value_state_id)
-				-> bool;
+			[[nodiscard]] auto ident_lifetime_state_is_uninit_with_default(
+				sema::ScopeLevel::LifetimeStateID lifetime_state_id
+			) -> bool;
 
-			auto set_ident_value_state(
-				sema::ScopeLevel::ValueStateID value_state_id, sema::ScopeLevel::ValueState value_state
+			auto set_ident_lifetime_state(
+				sema::ScopeLevel::LifetimeStateID lifetime_state_id, sema::ScopeLevel::LifetimeState lifetime_state
 			) -> void;
 
-			auto set_ident_value_state_if_needed(
-				sema::Expr target, sema::ScopeLevel::ValueState value_state, Diagnostic::Location location
+			auto set_ident_lifetime_state_if_needed(
+				sema::Expr target, sema::ScopeLevel::LifetimeState lifetime_state, Diagnostic::Location location
 			) -> evo::Result<>;
-			auto set_ident_value_state_if_needed(
-				sema::Expr target, sema::ScopeLevel::ValueState value_state, const auto& location
+			auto set_ident_lifetime_state_if_needed(
+				sema::Expr target, sema::ScopeLevel::LifetimeState lifetime_state, const auto& location
 			) -> evo::Result<> {
-				return this->set_ident_value_state_if_needed(target, value_state, this->get_location(location));
+				return this->set_ident_lifetime_state_if_needed(target, lifetime_state, this->get_location(location));
 			}
 
 
-			[[nodiscard]] auto set_assigment_value_state(const TermInfo& lhs, const AST::Infix& ast_infix)
+			[[nodiscard]] auto set_assigment_lifetime_state(const TermInfo& lhs, const AST::Infix& ast_infix)
 				-> evo::Result<>;
 
+
+			[[nodiscard]] auto check_lifetime_state_of_values_in_defer_for_scope_level(
+				const sema::ScopeLevel& scope_level, Diagnostic::Location location
+			) -> evo::Result<>;
 
 
 			///////////////////////////////////T
@@ -1820,9 +1825,9 @@ namespace pcit::panther{
 
 
 
-			[[nodiscard]] auto get_location(sema::ScopeLevel::ValueStateID value_state_id) const
+			[[nodiscard]] auto get_location(sema::ScopeLevel::LifetimeStateID lifetime_state_id) const
 			-> Diagnostic::Location {
-				return value_state_id.visit([&](const auto& id) -> Diagnostic::Location {
+				return lifetime_state_id.visit([&](const auto& id) -> Diagnostic::Location {
 					using IDType = std::decay_t<decltype(id)>;
 
 					if constexpr(std::is_same<IDType, sema::Var::ID>()){
@@ -1846,10 +1851,10 @@ namespace pcit::panther{
 					}else if constexpr(std::is_same<IDType, sema::ForParam::ID>()){
 						return this->get_location(id);
 
-					}else if constexpr(std::is_same<IDType, sema::ReturnParamAccessorValueStateID>()){
+					}else if constexpr(std::is_same<IDType, sema::ReturnParamAccessorLifetimeStateID>()){
 						return this->get_location(id.id);
 
-					}else if constexpr(std::is_same<IDType, sema::SpecialMemberThisAccessorValueStateID>()){
+					}else if constexpr(std::is_same<IDType, sema::SpecialMemberThisAccessorLifetimeStateID>()){
 						return this->get_location(this->get_current_func().params[0].ident.as<Token::ID>());
 
 					}else if constexpr(std::is_same<IDType, sema::UninitPtrLocalVar>()){

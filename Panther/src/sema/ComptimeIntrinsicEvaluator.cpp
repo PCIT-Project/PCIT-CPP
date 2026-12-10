@@ -23,7 +23,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeTypeID(),
 			sema::Expr(this->sema_buffer.createIntValue(
 				core::GenericInt::create<uint32_t>(this->type_manager.decayType<false, false>(type_id).get()),
@@ -37,7 +37,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeTypeID(),
 			sema::Expr(this->sema_buffer.createIntValue(
 				core::GenericInt::create<uint32_t>(this->type_manager.getUnderlyingType(type_id).get()),
@@ -55,7 +55,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeTypeID(),
 			sema::Expr(this->sema_buffer.createIntValue(
 				core::GenericInt::create<uint32_t>(array_type.elementTypeID.get()),
@@ -73,7 +73,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeTypeID(),
 			sema::Expr(this->sema_buffer.createIntValue(
 				core::GenericInt::create<uint32_t>(array_ref_type.elementTypeID.get()),
@@ -89,7 +89,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeUSize(),
 			sema::Expr(this->sema_buffer.createIntValue(
 				core::GenericInt(
@@ -105,7 +105,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeUSize(),
 			sema::Expr(this->sema_buffer.createIntValue(
 				core::GenericInt(
@@ -121,7 +121,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeUI32(),
 			sema::Expr(this->sema_buffer.createIntValue(
 				core::GenericInt(
@@ -139,7 +139,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeUSize(),
 			sema::Expr(this->sema_buffer.createIntValue(
 				core::GenericInt(
@@ -166,7 +166,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeTypeID(),
 			sema::Expr(this->sema_buffer.createIntValue(
 				core::GenericInt::create<uint32_t>(type_id.get()),
@@ -181,7 +181,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(
 				this->sema_buffer.createBoolValue(
@@ -196,7 +196,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(
 				this->sema_buffer.createBoolValue(
@@ -211,7 +211,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(
 				this->sema_buffer.createBoolValue(
@@ -226,7 +226,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(
 				this->sema_buffer.createBoolValue(
@@ -241,7 +241,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(
 				this->sema_buffer.createBoolValue(
@@ -256,7 +256,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(
 				this->sema_buffer.createBoolValue(
@@ -271,7 +271,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(
 				this->sema_buffer.createBoolValue(
@@ -286,7 +286,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(
 				this->sema_buffer.createBoolValue(
@@ -301,7 +301,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(
 				this->sema_buffer.createBoolValue(
@@ -316,7 +316,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(
 				this->sema_buffer.createBoolValue(
@@ -331,7 +331,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(
 				this->sema_buffer.createBoolValue(
@@ -346,7 +346,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(
 				this->sema_buffer.createBoolValue(
@@ -361,7 +361,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(
 				this->sema_buffer.createBoolValue(
@@ -376,7 +376,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(
 				this->sema_buffer.createBoolValue(
@@ -391,7 +391,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(
 				this->sema_buffer.createBoolValue(
@@ -406,7 +406,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(
 				this->sema_buffer.createBoolValue(
@@ -421,7 +421,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(
 				this->sema_buffer.createBoolValue(
@@ -436,7 +436,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(
 				this->sema_buffer.createBoolValue(
@@ -451,7 +451,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(
 				this->sema_buffer.createBoolValue(
@@ -466,7 +466,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(
 				this->sema_buffer.createBoolValue(
@@ -481,7 +481,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(
 				this->sema_buffer.createBoolValue(
@@ -496,7 +496,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(
 				this->sema_buffer.createBoolValue(
@@ -511,7 +511,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(
 				this->sema_buffer.createBoolValue(
@@ -526,7 +526,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(
 				this->sema_buffer.createBoolValue(
@@ -541,7 +541,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(
 				this->sema_buffer.createBoolValue(
@@ -556,7 +556,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(
 				this->sema_buffer.createBoolValue(
@@ -571,7 +571,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(
 				this->sema_buffer.createBoolValue(
@@ -586,7 +586,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(
 				this->sema_buffer.createBoolValue(
@@ -601,7 +601,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(
 				this->sema_buffer.createBoolValue(
@@ -616,7 +616,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(
 				this->sema_buffer.createBoolValue(
@@ -631,7 +631,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(
 				this->sema_buffer.createBoolValue(
@@ -646,7 +646,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(
 				this->sema_buffer.createBoolValue(
@@ -669,7 +669,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			to_type_id,
 			sema::Expr(
 				this->sema_buffer.createIntValue(
@@ -696,7 +696,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			to_type_id,
 			sema::Expr(
 				this->sema_buffer.createFloatValue(
@@ -713,7 +713,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			to_type_id,
 			sema::Expr(
 				this->sema_buffer.createIntValue(
@@ -730,7 +730,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			to_type_id,
 			sema::Expr(
 				this->sema_buffer.createIntValue(
@@ -757,7 +757,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			to_type_id,
 			sema::Expr(
 				this->sema_buffer.createFloatValue(
@@ -791,7 +791,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			to_type_id,
 			sema::Expr(this->sema_buffer.createFloatValue(std::move(result), to_type.baseTypeID()))
 		);
@@ -810,7 +810,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			to_type_id,
 			sema::Expr(this->sema_buffer.createIntValue(
 				arg.toGenericInt(unsigned(bit_width), is_signed),
@@ -834,7 +834,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			type_id,
 			sema::Expr(
 				this->sema_buffer.createIntValue(
@@ -854,7 +854,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			type_id,
 			sema::Expr(
 				this->sema_buffer.createIntValue(
@@ -882,7 +882,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			type_id,
 			sema::Expr(
 				this->sema_buffer.createIntValue(
@@ -905,7 +905,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			type_id,
 			sema::Expr(
 				this->sema_buffer.createFloatValue(
@@ -929,7 +929,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			type_id,
 			sema::Expr(
 				this->sema_buffer.createIntValue(
@@ -949,7 +949,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			type_id,
 			sema::Expr(
 				this->sema_buffer.createIntValue(
@@ -977,7 +977,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			type_id,
 			sema::Expr(
 				this->sema_buffer.createIntValue(
@@ -1000,7 +1000,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			type_id,
 			sema::Expr(
 				this->sema_buffer.createFloatValue(
@@ -1024,7 +1024,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			type_id,
 			sema::Expr(
 				this->sema_buffer.createIntValue(
@@ -1044,7 +1044,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			type_id,
 			sema::Expr(
 				this->sema_buffer.createIntValue(
@@ -1072,7 +1072,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			type_id,
 			sema::Expr(
 				this->sema_buffer.createIntValue(
@@ -1095,7 +1095,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			type_id,
 			sema::Expr(
 				this->sema_buffer.createFloatValue(
@@ -1155,7 +1155,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			type_id,
 			sema::Expr(
 				this->sema_buffer.createIntValue(
@@ -1178,7 +1178,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			type_id,
 			sema::Expr(
 				this->sema_buffer.createFloatValue(
@@ -1206,7 +1206,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			type_id,
 			sema::Expr(
 				this->sema_buffer.createIntValue(
@@ -1229,7 +1229,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			type_id,
 			sema::Expr(
 				this->sema_buffer.createFloatValue(
@@ -1273,7 +1273,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			type_id,
 			sema::Expr(
 				this->sema_buffer.createFloatValue(
@@ -1302,7 +1302,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(this->sema_buffer.createBoolValue(result, false))
 		);
@@ -1313,7 +1313,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(this->sema_buffer.createBoolValue(lhs == rhs, false))
 		);
@@ -1332,7 +1332,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(this->sema_buffer.createBoolValue(result, false))
 		);
@@ -1352,7 +1352,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(this->sema_buffer.createBoolValue(result, false))
 		);
@@ -1363,7 +1363,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(this->sema_buffer.createBoolValue(lhs != rhs, false))
 		);
@@ -1382,7 +1382,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(this->sema_buffer.createBoolValue(result, false))
 		);
@@ -1406,7 +1406,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(this->sema_buffer.createBoolValue(result, false))
 		);
@@ -1417,7 +1417,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(this->sema_buffer.createBoolValue(lhs < rhs, false))
 		);
@@ -1436,7 +1436,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(this->sema_buffer.createBoolValue(result, false))
 		);
@@ -1460,7 +1460,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(this->sema_buffer.createBoolValue(result, false))
 		);
@@ -1471,7 +1471,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(this->sema_buffer.createBoolValue(lhs <= rhs, false))
 		);
@@ -1490,7 +1490,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(this->sema_buffer.createBoolValue(result, false))
 		);
@@ -1514,7 +1514,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(this->sema_buffer.createBoolValue(result, false))
 		);
@@ -1525,7 +1525,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(this->sema_buffer.createBoolValue(lhs > rhs, false))
 		);
@@ -1544,7 +1544,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(this->sema_buffer.createBoolValue(result, false))
 		);
@@ -1568,7 +1568,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(this->sema_buffer.createBoolValue(result, false))
 		);
@@ -1579,7 +1579,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(this->sema_buffer.createBoolValue(lhs >= rhs, false))
 		);
@@ -1598,7 +1598,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(this->sema_buffer.createBoolValue(result, false))
 		);
@@ -1624,7 +1624,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			type_id,
 			sema::Expr(
 				this->sema_buffer.createIntValue(
@@ -1639,7 +1639,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(this->sema_buffer.createBoolValue(lhs & rhs, false))
 		);
@@ -1661,7 +1661,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			type_id,
 			sema::Expr(
 				this->sema_buffer.createIntValue(
@@ -1676,7 +1676,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(this->sema_buffer.createBoolValue(lhs | rhs, false))
 		);
@@ -1698,7 +1698,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			type_id,
 			sema::Expr(
 				this->sema_buffer.createIntValue(
@@ -1713,7 +1713,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			TypeManager::getTypeBool(),
 			sema::Expr(this->sema_buffer.createBoolValue(lhs ^ rhs, false))
 		);
@@ -1748,7 +1748,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			type_id,
 			sema::Expr(
 				this->sema_buffer.createIntValue(
@@ -1776,7 +1776,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			type_id,
 			sema::Expr(
 				this->sema_buffer.createIntValue(
@@ -1813,7 +1813,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			type_id,
 			sema::Expr(
 				this->sema_buffer.createIntValue(
@@ -1841,7 +1841,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			type_id,
 			sema::Expr(
 				this->sema_buffer.createIntValue(
@@ -1869,7 +1869,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			type_id,
 			sema::Expr(
 				this->sema_buffer.createIntValue(
@@ -1897,7 +1897,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			type_id,
 			sema::Expr(
 				this->sema_buffer.createIntValue(
@@ -1925,7 +1925,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			type_id,
 			sema::Expr(
 				this->sema_buffer.createIntValue(
@@ -1953,7 +1953,7 @@ namespace pcit::panther{
 			TermInfo::ValueCategory::EPHEMERAL,
 			true,
 			true,
-			TermInfo::ValueState::NOT_APPLICABLE,
+			TermInfo::LifetimeState::NOT_APPLICABLE,
 			type_id,
 			sema::Expr(
 				this->sema_buffer.createIntValue(

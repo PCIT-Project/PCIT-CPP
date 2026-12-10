@@ -1,6 +1,15 @@
 # Change Log
 
 <!---------------------------------->
+<a name="v0.0.446.0"></a>
+## v0.0.446.0
+
+### Panther
+- Renamed "Value State" to "Lifetime State"
+- Added requirement that the all values in a defer block must have the same lifetime state when at declaration and execution
+
+
+<!---------------------------------->
 <a name="v0.0.445.1"></a>
 ## v0.0.445.1
 
@@ -16,7 +25,7 @@
 ### Panther
 - Added checking that `mut` parameters are initialized on function termination
 - Added safe `move`  of `mut` parameters
-- Added ability to inititialize a value that was moved-from
+- Added ability to initialize a value that was moved-from
 
 
 <!---------------------------------->
@@ -24,7 +33,7 @@
 ## v0.0.444.1
 
 ### Panther
-- Fixed lowering of some assingments not calling `delete` when necessary
+- Fixed lowering of some assignments not calling `delete` when necessary
 - Fixed missing source location info for some calls to `delete`
 
 
@@ -49,7 +58,7 @@
 ## v0.0.442.2
 
 ### Panther
-- Fixed missing check that a parameter is accessable in that scope
+- Fixed missing check that a parameter is accessible in that scope
 
 
 <!---------------------------------->
@@ -59,7 +68,7 @@
 ### Panther
 - Fixed race condition when using interface `impl`s
 - Fixed deducer `impls` instantiations that are defined within the interface
-- Fixed comptime address of global varibale
+- Fixed comptime address of global variable
 
 
 <!---------------------------------->
@@ -68,7 +77,7 @@
 
 ### Panther
 - Added attribute `#nonTemplateDependent` to `when` conditionals and `when` `switch`
-- Added symbols with `#nonTemplateDepended` being accessable without the parent struct accessor within the same scope as it was declared
+- Added symbols with `#nonTemplateDepended` being accessible without the parent struct accessor within the same scope as it was declared
 - Fixed `when` `switch` with `Bool` and `Bool32`
 
 
@@ -77,7 +86,7 @@
 ## v0.0.441.3
 
 ### Panther
-- Fixed checking for missing `case`s and uneeded `else` in `when` `switch`
+- Fixed checking for missing `case`s and unneeded `else` in `when` `switch`
 
 
 <!---------------------------------->
@@ -177,7 +186,7 @@
 
 ### Panther
 - Fixed terminated checking for `while` loops that has a comptime `true` as the condition and do not contain any `break` statements
-- Fixed terminated checking for `while` loops that dont have comptime `true` as the condition and have a body that's function terminated
+- Fixed terminated checking for `while` loops that don't have comptime `true` as the condition and have a body that's function terminated
 - Fixed `while` loops that has a comptime `false` as the condition being considered as `true` for termination checking and lowering
 
 
@@ -237,7 +246,7 @@
 ## v0.0.433.4
 
 ### Panther
-- Fixed lowering of `&&` and `||` with expressions that create controll flow
+- Fixed lowering of `&&` and `||` with expressions that create control flow
 
 
 <!---------------------------------->
@@ -388,7 +397,7 @@
 ## v0.0.428.0
 
 ### Panther
-- Added operator `++` (array concatination)
+- Added operator `++` (array concatenation)
 
 ### Misc
 - Updated to [Panther-std v0.0.76.0](https://github.com/PCIT-Project/Panther-std/blob/main/CHANGELOG.md#v0.0.76.0)
@@ -423,7 +432,7 @@
 ## v0.0.425.3
 
 ### Panther
-- Fixed incorrectly lowering wrapping checks modular arithmatic operators
+- Fixed incorrectly lowering wrapping checks modular arithmetic operators
 
 
 <!---------------------------------->
@@ -638,7 +647,7 @@
 ## v0.0.412.4
 
 ### Panther
-- Fixed variables with attribute `#global` with values that require comptime evaluation being considiered as non-comptime values
+- Fixed variables with attribute `#global` with values that require comptime evaluation being considered as non-comptime values
 
 
 <!---------------------------------->
@@ -670,7 +679,7 @@
 ## v0.0.412.0
 
 ### Panther
-- Added operator `as` from interface ptr map to polymorphic interface reference
+- Added operator `as` from interface pointer map to polymorphic interface reference
 
 
 <!---------------------------------->
@@ -703,7 +712,7 @@
 ## v0.0.410.3
 
 ### PIR
-- Fixed `ExecutionEngine`  incorrectly checking for wrapping of `@shr` nad `@shl`
+- Fixed `ExecutionEngine`  incorrectly checking for wrapping of `@shr` and `@shl`
 
 
 <!---------------------------------->
@@ -728,7 +737,7 @@
 
 ### Panther
 - Added better error diagnostics for why a function doesn't match an interface method
-- Fixed automatic removeal of `mut` pointer qualifiers for some cases
+- Fixed automatic removal of `mut` pointer qualifiers for some cases
 
 
 <!---------------------------------->
