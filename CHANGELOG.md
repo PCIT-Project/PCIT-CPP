@@ -1,6 +1,14 @@
 # Change Log
 
 <!---------------------------------->
+<a name="v0.0.446.2"></a>
+## v0.0.446.2
+
+### Panther
+- Fixed missing check that a definition of `@panic` existons when `@_ctAlloc` is used and unreachable mode is panic
+
+
+<!---------------------------------->
 <a name="v0.0.446.1"></a>
 ## v0.0.446.1
 

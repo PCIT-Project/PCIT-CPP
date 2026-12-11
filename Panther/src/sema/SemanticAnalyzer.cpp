@@ -13082,9 +13082,19 @@ namespace pcit::panther{
 
 					case IntrinsicFunc::Kind::CT_ALLOC: {
 						if constexpr(IS_COMPTIME){
-							this->emit_error("Cannot call `@ctAlloc` as a comptime value", instr.func_call.target);
+							this->emit_error("Cannot call `@_ctAlloc` as a comptime value", instr.func_call.target);
 							return Result::ERROR;
+
+						}else{
+							if(
+								this->currently_in_func()
+								&& this->context.getConfig().runtimeErrorMode
+									== Context::Config::RuntimeErrorMode::PANIC
+							){
+								this->symbol_proc.extra_info.as<SymbolProc::FuncInfo>().depends_on_panic = true;
+							}
 						}
+
 					} break;
 
 					case IntrinsicFunc::Kind::CT_GET_INTEGER_TYPE_ID: {
