@@ -24063,15 +24063,24 @@ namespace pcit::panther{
 		const TypeInfo& lhs_decayed_type = this->context.getTypeManager().getTypeInfo(lhs_decayed_type_id);
 
 		if(lhs_decayed_type.isOptional() == false){
+			if(lhs_decayed_type.baseTypeID().kind() != BaseType::Kind::PRIMITIVE){
+				auto infos = evo::SmallVector<Diagnostic::Info>();
+				infos.emplace_back("Only optional values and type `RawPtr` can be compared to [null]");
+				this->diagnostic_print_type_info(lhs_decayed_type_id, infos, "Type of LHS: ");
+
+				this->emit_error("LHS cannot be compared to [null]", instr.infix.lhs, std::move(infos));
+				return Result::ERROR;
+			}
+
 			const BaseType::Primitive lhs_primitive = 
 				this->context.getTypeManager().getPrimitive(lhs_decayed_type.baseTypeID().primitiveID());
 
 			if(lhs_primitive.kind() != Token::Kind::TYPE_RAWPTR){
-				this->emit_error(
-					"LHS cannot be compared to [null]",
-					instr.infix.lhs,
-					Diagnostic::Info("Only optional values and type `RawPtr` can be compared to [null]")
-				);
+				auto infos = evo::SmallVector<Diagnostic::Info>();
+				infos.emplace_back("Only optional values and type `RawPtr` can be compared to [null]");
+				this->diagnostic_print_type_info(lhs_decayed_type_id, infos, "Type of LHS: ");
+
+				this->emit_error("LHS cannot be compared to [null]", instr.infix.lhs, std::move(infos));
 				return Result::ERROR;
 			}
 		}
@@ -24278,7 +24287,7 @@ namespace pcit::panther{
 								if(lhs_decayed_type.baseTypeID().kind() == BaseType::Kind::INTERFACE){
 									auto infos = evo::SmallVector<Diagnostic::Info>();
 									this->diagnostic_print_type_info(
-										lhs.type_id.as<TypeInfo::ID>(), infos, "LHS type: "
+										lhs.type_id.as<TypeInfo::ID>(), infos, "Type of LHS: "
 									);
 									this->emit_error(
 										std::format(
@@ -24452,7 +24461,7 @@ namespace pcit::panther{
 				}else if constexpr(MATH_INFIX_KIND == Instruction::MathInfixKind::SHIFT){
 					if(this->context.getTypeManager().isIntegral(lhs_decayed_type_id) == false){
 						auto infos = evo::SmallVector<Diagnostic::Info>();
-						this->diagnostic_print_type_info(lhs.type_id.as<TypeInfo::ID>(), infos, "LHS type: ");
+						this->diagnostic_print_type_info(lhs.type_id.as<TypeInfo::ID>(), infos, "Type of LHS: ");
 						this->emit_error(
 							std::format(
 								"LHS of [{}] operator must be integral",
@@ -24466,7 +24475,7 @@ namespace pcit::panther{
 
 					if(this->context.getTypeManager().isUnsignedIntegral(rhs_decayed_type_id) == false){
 						auto infos = evo::SmallVector<Diagnostic::Info>();
-						this->diagnostic_print_type_info(rhs.type_id.as<TypeInfo::ID>(), infos, "RHS type: ");
+						this->diagnostic_print_type_info(rhs.type_id.as<TypeInfo::ID>(), infos, "Type of RHS: ");
 						this->emit_error(
 							std::format(
 								"RHS of operator [{}] must be unsigned integral",
@@ -24638,7 +24647,7 @@ namespace pcit::panther{
 				if constexpr(MATH_INFIX_KIND == Instruction::MathInfixKind::SHIFT){
 					if(this->context.getTypeManager().isIntegral(lhs_decayed_type_id) == false){
 						auto infos = evo::SmallVector<Diagnostic::Info>();
-						this->diagnostic_print_type_info(lhs.type_id.as<TypeInfo::ID>(), infos, "LHS type: ");
+						this->diagnostic_print_type_info(lhs.type_id.as<TypeInfo::ID>(), infos, "Type of LHS: ");
 						this->emit_error(
 							std::format(
 								"LHS of [{}] operator must be integral",

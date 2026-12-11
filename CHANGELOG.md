@@ -1,6 +1,14 @@
 # Change Log
 
 <!---------------------------------->
+<a name="v0.0.446.3"></a>
+## v0.0.446.3
+
+### Panther
+- Fixed check that LHS of `== null` is optional or `RawPtr`
+
+
+<!---------------------------------->
 <a name="v0.0.446.2"></a>
 ## v0.0.446.2
 
