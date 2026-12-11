@@ -1861,6 +1861,9 @@ namespace pcit::panther{
 				evo::Variant<sema::GlobalVar::ID, uint32_t> sema_id; // uint32_t is for member index
 				                                                     //  (invalid after struct def)
 				size_t unsafe_expr_depth = 0;
+
+
+				[[nodiscard]] auto is_in_unsafe_expr() const -> bool { return this->unsafe_expr_depth > 0; }
 			};
 
 
@@ -1909,13 +1912,13 @@ namespace pcit::panther{
 
 				evo::SmallVector<std::optional<TypeInfo::ID>> param_type_to_check_if_is_copy{};
 				evo::SmallVector<sema::Param::ID> actual_variadic_params{};
+				evo::SmallVector<sema::ReturnParam::ID> return_params{};
+				evo::SmallVector<sema::ErrorReturnParam::ID> error_return_params{};
 
 				sema::TemplatedFunc::Instantiation* instantiation = nullptr;
 				evo::SmallVector<std::optional<TypeInfo::ID>> instantiation_param_arg_types{};
 
 				std::optional<sema::Func::ID> flipped_version{};
-
-				std::optional<sema::ReturnParam::ID> constructor_ret_param{};
 
 				// Only needed if the func is comptime
 				std::unordered_set<sema::Func::ID> dependent_funcs{};
@@ -1924,9 +1927,14 @@ namespace pcit::panther{
 				bool depends_on_panic = false;
 
 				bool currently_rt_diff = false;
+				bool is_constructor = false;
 
-				[[nodiscard]] auto is_constructor() const -> bool {
-					return this->constructor_ret_param.has_value();
+
+				[[nodiscard]] auto is_in_unsafe_expr() const -> bool { return this->unsafe_expr_depth > 0; }
+				[[nodiscard]] auto is_in_defer() const -> bool { return this->defer_depth > 0; }
+				[[nodiscard]] auto constructor_ret_param() const -> sema::ReturnParam::ID {
+					evo::debugAssert(this->is_constructor, "not in a constructor");
+					return this->return_params[0];
 				}
 			};
 

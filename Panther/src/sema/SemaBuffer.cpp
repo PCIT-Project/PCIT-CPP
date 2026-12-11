@@ -575,9 +575,13 @@ namespace pcit::panther::sema{
 	///////////////////////////////////
 	// returns
 
-	auto SemaBuffer::createReturn(std::optional<Expr> value, std::optional<Token::ID> targetLabel, Location location)
-	-> Return::ID {
-		return this->internal->returns.emplace_back(value, targetLabel, location);
+	auto SemaBuffer::createReturn(
+		std::optional<Expr> value,
+		std::optional<Token::ID> targetLabel,
+		evo::SmallVector<bool>&& errorReturnParamsToDelete,
+		Location location
+	) -> Return::ID {
+		return this->internal->returns.emplace_back(value, targetLabel, std::move(errorReturnParamsToDelete), location);
 	}
 
 	auto SemaBuffer::getReturn(Return::ID id) const -> const Return& {
@@ -588,8 +592,10 @@ namespace pcit::panther::sema{
 	///////////////////////////////////
 	// errors
 
-	auto SemaBuffer::createError(std::optional<Expr> value, Location location) -> Error::ID {
-		return this->internal->errors.emplace_back(value, location);
+	auto SemaBuffer::createError(
+		std::optional<Expr> value, evo::SmallVector<bool>&& returnParamsToDelete, Location location
+	) -> Error::ID {
+		return this->internal->errors.emplace_back(value, std::move(returnParamsToDelete), location);
 	}
 
 	auto SemaBuffer::getError(Error::ID id) const -> const Error& {

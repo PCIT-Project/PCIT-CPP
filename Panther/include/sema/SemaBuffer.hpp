@@ -315,6 +315,7 @@ namespace pcit::panther::sema{
 			[[nodiscard]] auto createReturn(
 				std::optional<Expr> value, // nullopt means return void
 				std::optional<Token::ID> targetLabel,
+				evo::SmallVector<bool>&& errorReturnParamsToDelete,
 				Location location
 			) -> Return::ID;
 
@@ -326,6 +327,7 @@ namespace pcit::panther::sema{
 
 			[[nodiscard]] auto createError(
 				std::optional<Expr> value, // nullopt means return void
+				evo::SmallVector<bool>&& returnParamsToDelete,
 				Location location
 			) -> Error::ID;
 

@@ -531,6 +531,7 @@ namespace pcit::panther::sema{
 
 		std::optional<Expr> value; // nullopt means return void
 		std::optional<Token::ID> targetLabel;
+		evo::SmallVector<bool> errorReturnParamsToDelete; // Each index matches the return param, true means delete
 		Location location;
 	};
 
@@ -538,6 +539,7 @@ namespace pcit::panther::sema{
 		using ID = ErrorID;
 
 		std::optional<Expr> value; // nullopt means return void
+		evo::SmallVector<bool> returnParamsToDelete; // Each index matches the return param, true means delete
 		Location location;
 	};
 

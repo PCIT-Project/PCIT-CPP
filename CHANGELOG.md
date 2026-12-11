@@ -1,6 +1,20 @@
 # Change Log
 
 <!---------------------------------->
+<a name="v0.0.446.1"></a>
+## v0.0.446.1
+
+### Panther
+- Added missing check that all or no members of a constructor output value are initialized on `error`
+- Fixed missing check for calls to a non-runtime special members in a runtime function
+- Fixed lowering of `delete` on return parameters on `error` and error return parameters on `return` even when it's not initialized
+- Fixed missing checks for validity of needed `delete` calls on return parameters on `error` and error return parameters on `return`
+- Fixed missing checks on automatic call to `delete` on local variables
+	- Also fixes race condition when in a comptime function call
+- Fixed missing checks on call to `delete` on created iterator for `for`
+	- Also fixes race condition when in a comptime function call
+
+<!---------------------------------->
 <a name="v0.0.446.0"></a>
 ## v0.0.446.0
 

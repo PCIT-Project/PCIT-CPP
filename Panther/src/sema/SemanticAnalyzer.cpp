@@ -2191,7 +2191,9 @@ namespace pcit::panther{
 				}
 
 				created_default_init_new.value.as<sema::Func::DefValue>().stmtBlock.emplace_back(
-					this->context.sema_buffer.createReturn(std::nullopt, std::nullopt, sema::Location(0, 0))
+					this->context.sema_buffer.createReturn(
+						std::nullopt, std::nullopt, evo::SmallVector<bool>(), sema::Location(0, 0)
+					)
 				);
 
 				created_default_init_new.value.as<sema::Func::DefValue>().stmtBlock.setFunctionTerminated();
@@ -2360,7 +2362,9 @@ namespace pcit::panther{
 				}
 
 				created_default_delete.value.as<sema::Func::DefValue>().stmtBlock.emplace_back(
-					this->context.sema_buffer.createReturn(std::nullopt, std::nullopt, sema::Location(0, 0))
+					this->context.sema_buffer.createReturn(
+						std::nullopt, std::nullopt, evo::SmallVector<bool>(), sema::Location(0, 0)
+					)
 				);
 
 				created_default_delete.value.as<sema::Func::DefValue>().stmtBlock.setFunctionTerminated();
@@ -2560,7 +2564,9 @@ namespace pcit::panther{
 					}
 
 					created_default_move.value.as<sema::Func::DefValue>().stmtBlock.emplace_back(
-						this->context.sema_buffer.createReturn(std::nullopt, std::nullopt, sema::Location(0, 0))
+						this->context.sema_buffer.createReturn(
+							std::nullopt, std::nullopt, evo::SmallVector<bool>(), sema::Location(0, 0)
+						)
 					);
 
 					created_default_move.value.as<sema::Func::DefValue>().stmtBlock.setFunctionTerminated();
@@ -2775,7 +2781,9 @@ namespace pcit::panther{
 					}
 
 					created_default_copy.value.as<sema::Func::DefValue>().stmtBlock.emplace_back(
-						this->context.sema_buffer.createReturn(std::nullopt, std::nullopt, sema::Location(0, 0))
+						this->context.sema_buffer.createReturn(
+							std::nullopt, std::nullopt, evo::SmallVector<bool>(), sema::Location(0, 0)
+						)
 					);
 
 					created_default_copy.value.as<sema::Func::DefValue>().stmtBlock.setFunctionTerminated();
@@ -5000,6 +5008,7 @@ namespace pcit::panther{
 											)
 										),
 										std::nullopt,
+										evo::SmallVector<bool>(),
 										func_location
 									)
 								);
@@ -5596,6 +5605,8 @@ namespace pcit::panther{
 		sema::Func& current_func = this->context.sema_buffer.getFunc(current_func_id);
 
 		BaseType::Function& func_type = this->context.type_manager.getFunction(current_func.typeID);
+
+		SymbolProc::FuncInfo& func_info = this->symbol_proc.extra_info.as<SymbolProc::FuncInfo>();
 		
 
 		//////////////////
@@ -5633,13 +5644,9 @@ namespace pcit::panther{
 					const sema::Param::ID actual_variadic_param_id =
 						this->context.sema_buffer.createParam(i + j, abi_index + j);
 
-					this->add_ident_lifetime_state(
-						actual_variadic_param_id, sema::ScopeLevel::LifetimeState::INIT
-					);
+					this->add_ident_lifetime_state(actual_variadic_param_id, sema::ScopeLevel::LifetimeState::INIT);
 
-					this->symbol_proc.extra_info.as<SymbolProc::FuncInfo>().actual_variadic_params.emplace_back(
-						actual_variadic_param_id
-					);
+					func_info.actual_variadic_params.emplace_back(actual_variadic_param_id);
 				}
 
 				abi_index += num_variadics - 1;
@@ -5653,6 +5660,8 @@ namespace pcit::panther{
 
 
 		if(func_type.hasNamedReturns){
+			func_info.return_params.reserve(instr.func_def.returns.size());
+
 			for(uint32_t i = 0; const AST::FuncDef::Return& return_param : instr.func_def.returns){
 				EVO_DEFER([&](){ i += 1; });
 
@@ -5661,6 +5670,8 @@ namespace pcit::panther{
 
 				const sema::ReturnParam::ID created_return_param_id =
 					this->context.sema_buffer.createReturnParam(i, abi_index);
+
+				func_info.return_params.emplace_back(created_return_param_id);
 
 				if(this->add_ident_to_scope(return_param_name, return_param, true, created_return_param_id).isError()){
 					return Result::ERROR;
@@ -5689,10 +5700,7 @@ namespace pcit::panther{
 						}
 
 
-						SymbolProc::FuncInfo& func_info_mut =
-							this->symbol_proc.extra_info.as<SymbolProc::FuncInfo>();
-
-						func_info_mut.constructor_ret_param = created_return_param_id;
+						func_info.is_constructor = true;
 
 						if(return_struct_type.memberVars.empty()) [[unlikely]] {
 							// mark the output param already initialized if has no members
@@ -5720,7 +5728,7 @@ namespace pcit::panther{
 								}
 							}
 
-							func_info_mut.num_members_of_initializing_are_uninit = return_struct_type.memberVars.size();
+							func_info.num_members_of_initializing_are_uninit = return_struct_type.memberVars.size();
 						}
 					} break;
 
@@ -5753,12 +5761,16 @@ namespace pcit::panther{
 			if(func_type.returnsVoid() == false && func_type.hasNamedReturns == false){
 				abi_index += 1;
 			}
+
+			func_info.error_return_params.reserve(instr.func_def.errorReturns.size());
 			
 			for(uint32_t i = 0; const AST::FuncDef::Return& error_return_param : instr.func_def.errorReturns){
 				EVO_DEFER([&](){ i += 1; });
 
 				const sema::ErrorReturnParam::ID created_error_return_param_id =
 					this->context.sema_buffer.createErrorReturnParam(i, abi_index);
+
+				func_info.error_return_params.emplace_back(created_error_return_param_id);
 
 				if(this->add_ident_to_scope(
 					this->source.getTokenBuffer()[*error_return_param.ident].getString(),
@@ -7157,16 +7169,27 @@ namespace pcit::panther{
 			}
 
 			if(instr.var_def.kind != AST::VarDef::Kind::DEF){
+				evo::debugAssert(type_id.has_value(), "Assumed had type_id");
+
 				if(value_term_info.value_category == TermInfo::ValueCategory::INITIALIZER){
 					this->add_ident_lifetime_state(new_sema_var, sema::ScopeLevel::LifetimeState::UNINIT);
 				}else{
 					this->add_ident_lifetime_state(new_sema_var, sema::ScopeLevel::LifetimeState::INIT);
 				}
 
-				if(type_id.has_value() && this->context.getTypeManager().getTypeInfo(*type_id).isUninitPointer()){
+				if(this->context.getTypeManager().getTypeInfo(*type_id).isUninitPointer()){
 					this->add_ident_lifetime_state(
 						sema::UninitPtrLocalVar(new_sema_var), sema::ScopeLevel::LifetimeState::UNINIT
 					);
+				}
+
+				if(this->get_special_member_call_dependents<SpecialMemberKind::DELETE, true>(
+					*type_id,
+					TermInfo::ValueCategory::CONCRETE_MUT,
+					this->symbol_proc.extra_info.as<SymbolProc::FuncInfo>().dependent_funcs,
+					instr.var_def
+				).isError()){
+					return Result::ERROR;
 				}
 			}
 		}
@@ -7309,6 +7332,7 @@ namespace pcit::panther{
 		const sema::Func& current_func = this->get_current_func();
 		const BaseType::Function& current_func_type = this->context.getTypeManager().getFunction(current_func.typeID);
 
+		SymbolProc::FuncInfo& func_info = this->symbol_proc.extra_info.as<SymbolProc::FuncInfo>();
 
 		auto return_value = std::optional<sema::Expr>();
 		if(instr.return_stmt.value.is<std::monostate>()){ // return;
@@ -7386,60 +7410,57 @@ namespace pcit::panther{
 				return Result::ERROR;
 			}
 
-			{
-				SymbolProc::FuncInfo& func_info = this->symbol_proc.extra_info.as<SymbolProc::FuncInfo>();
-				if(func_info.num_members_of_initializing_are_uninit != 0){
-					const TypeInfo& return_type = 
-						this->context.getTypeManager().getTypeInfo(current_func_type.returnTypes[0].asTypeID());
-					const BaseType::Struct& return_struct_type =
-						this->context.getTypeManager().getStruct(return_type.baseTypeID().structID());
+			if(func_info.num_members_of_initializing_are_uninit != 0){
+				const TypeInfo& return_type = 
+					this->context.getTypeManager().getTypeInfo(current_func_type.returnTypes[0].asTypeID());
+				const BaseType::Struct& return_struct_type =
+					this->context.getTypeManager().getStruct(return_type.baseTypeID().structID());
 
-					for(size_t member_i = 0; member_i < return_struct_type.memberVars.size(); member_i+=1){
-						if(this->ident_lifetime_state_is_uninit_with_default(
-							sema::ReturnParamAccessorLifetimeStateID(
-								*func_info.constructor_ret_param, uint32_t(member_i)
-							)
-						)){
-							func_info.num_members_of_initializing_are_uninit -= 1;
+				for(size_t member_i = 0; member_i < return_struct_type.memberVars.size(); member_i+=1){
+					if(this->ident_lifetime_state_is_uninit_with_default(
+						sema::ReturnParamAccessorLifetimeStateID(
+							func_info.constructor_ret_param(), uint32_t(member_i)
+						)
+					)){
+						func_info.num_members_of_initializing_are_uninit -= 1;
 
-							const sema::Assign::ID assign_default_value = this->context.sema_buffer.createAssign(
-								this->context.sema_buffer.createAccessor(
-									sema::Expr(*func_info.constructor_ret_param),
-									current_func_type.returnTypes[0].asTypeID(),
-									uint32_t(member_i)
-								),
-								sema::Expr(return_struct_type.memberVars[member_i].defaultValue->value),
-								this->get_sema_location(instr.return_stmt)
-							);
-
-							this->get_current_scope_level().stmtBlock().emplace_back(assign_default_value);
-						}
-					}
-
-					if(func_info.num_members_of_initializing_are_uninit == 0){
-						this->set_ident_lifetime_state(
-							*func_info.constructor_ret_param, sema::ScopeLevel::LifetimeState::INIT
+						const sema::Assign::ID assign_default_value = this->context.sema_buffer.createAssign(
+							this->context.sema_buffer.createAccessor(
+								sema::Expr(func_info.constructor_ret_param()),
+								current_func_type.returnTypes[0].asTypeID(),
+								uint32_t(member_i)
+							),
+							sema::Expr(return_struct_type.memberVars[member_i].defaultValue->value),
+							this->get_sema_location(instr.return_stmt)
 						);
-						
-					}else{
-						if(func_info.num_members_of_initializing_are_uninit == 1){
-							this->emit_error(
-								"Not all members of the output are initialized",
-								instr.return_stmt,
-								Diagnostic::Info("Missing 1 member")
-							);
 
-						}else if(func_info.num_members_of_initializing_are_uninit > 1){
-							this->emit_error(
-								"Not all members of the output are initialized",
-								instr.return_stmt,
-								Diagnostic::Info(
-									std::format("Missing {} members", func_info.num_members_of_initializing_are_uninit)
-								)
-							);
-						}
-						return Result::ERROR;
+						this->get_current_scope_level().stmtBlock().emplace_back(assign_default_value);
 					}
+				}
+
+				if(func_info.num_members_of_initializing_are_uninit == 0){
+					this->set_ident_lifetime_state(
+						func_info.constructor_ret_param(), sema::ScopeLevel::LifetimeState::INIT
+					);
+					
+				}else{
+					if(func_info.num_members_of_initializing_are_uninit == 1){
+						this->emit_error(
+							"Not all members of the output are initialized",
+							instr.return_stmt,
+							Diagnostic::Info("Missing 1 member")
+						);
+
+					}else if(func_info.num_members_of_initializing_are_uninit > 1){
+						this->emit_error(
+							"Not all members of the output are initialized",
+							instr.return_stmt,
+							Diagnostic::Info(
+								std::format("Missing {} members", func_info.num_members_of_initializing_are_uninit)
+							)
+						);
+					}
+					return Result::ERROR;
 				}
 			}
 
@@ -7463,8 +7484,34 @@ namespace pcit::panther{
 		}
 
 
+		auto error_return_params_to_delete = evo::SmallVector<bool>();
+		error_return_params_to_delete.reserve(func_info.error_return_params.size());
+		for(size_t i = 0; const sema::ErrorReturnParam::ID error_return_param_id : func_info.error_return_params){
+			EVO_DEFER([&](){ i += 1; });
+
+			if(this->get_ident_lifetime_state(error_return_param_id) != TermInfo::LifetimeState::INIT){
+				error_return_params_to_delete.emplace_back(false);
+				continue;
+			}
+
+			error_return_params_to_delete.emplace_back(true);
+
+			if(this->get_special_member_call_dependents<SpecialMemberKind::DELETE, true>(
+				current_func_type.errorTypes[i].asTypeID(),
+				TermInfo::ValueCategory::CONCRETE_MUT,
+				func_info.dependent_funcs,
+				instr.return_stmt
+			).isError()){
+				return Result::ERROR;
+			}
+		}
+
+
 		const sema::Return::ID sema_return_id = this->context.sema_buffer.createReturn(
-			return_value, std::nullopt, this->get_sema_location(instr.return_stmt)
+			return_value,
+			std::nullopt,
+			std::move(error_return_params_to_delete),
+			this->get_sema_location(instr.return_stmt)
 		);
 
 		this->get_current_scope_level().stmtBlock().emplace_back(sema_return_id);
@@ -7600,7 +7647,7 @@ namespace pcit::panther{
 
 
 		const sema::Return::ID sema_return_id = this->context.sema_buffer.createReturn(
-			return_value, target_label_id, this->get_sema_location(instr.return_stmt)
+			return_value, target_label_id, evo::SmallVector<bool>(), this->get_sema_location(instr.return_stmt)
 		);
 
 		this->get_current_scope_level().stmtBlock().emplace_back(sema_return_id);
@@ -7635,6 +7682,7 @@ namespace pcit::panther{
 			}
 		}
 
+
 		const sema::Func& current_func = this->get_current_func();
 		const BaseType::Function& current_func_type = this->context.getTypeManager().getFunction(current_func.typeID);
 
@@ -7642,6 +7690,36 @@ namespace pcit::panther{
 		if(current_func_type.hasErrorReturn() == false){
 			this->emit_error("Cannot error return in a function that does not have error returns", instr.error_stmt);
 			return Result::ERROR;
+		}
+
+
+		SymbolProc::FuncInfo& func_info = this->symbol_proc.extra_info.as<SymbolProc::FuncInfo>();
+		if(func_info.num_members_of_initializing_are_uninit != 0){
+			const BaseType::Struct& constructing_struct_type = this->context.getTypeManager().getStruct(
+				this->context.getTypeManager().getTypeInfo(current_func_type.returnTypes[0].asTypeID())
+					.baseTypeID().structID()
+			);
+
+			if(func_info.num_members_of_initializing_are_uninit != constructing_struct_type.memberVars.size()){
+				const Source& current_func_source =
+					this->context.getSourceManager()[current_func.sourceID.as<Source::ID>()];
+				const std::string_view output_param_name =
+					current_func_source.getTokenBuffer()[current_func.returnParamIdents[0]].getString();
+
+				this->emit_error(
+					std::format(
+						"{} members of constructor output value \"{}\" at error return statement are uninitialized",
+						func_info.num_members_of_initializing_are_uninit,
+						output_param_name
+					),
+					instr.error_stmt,
+					evo::SmallVector<Diagnostic::Info>{
+						Diagnostic::Info("Make sure all members are all initialized or all uninitialized"),
+						Diagnostic::Info("Note: you can manually call `delete` on members to uninitialize them")
+					}
+				);
+				return Result::ERROR;
+			}
 		}
 
 
@@ -7719,8 +7797,31 @@ namespace pcit::panther{
 		}
 
 
+		auto return_params_to_delete = evo::SmallVector<bool>();
+		return_params_to_delete.reserve(func_info.return_params.size());
+		for(size_t i = 0; const sema::ReturnParam::ID return_param_id : func_info.return_params){
+			EVO_DEFER([&](){ i += 1; });
+
+			if(this->get_ident_lifetime_state(return_param_id) != TermInfo::LifetimeState::INIT){
+				return_params_to_delete.emplace_back(false);
+				continue;
+			}
+
+			return_params_to_delete.emplace_back(true);
+
+			if(this->get_special_member_call_dependents<SpecialMemberKind::DELETE, true>(
+				current_func_type.returnTypes[i].asTypeID(),
+				TermInfo::ValueCategory::CONCRETE_MUT,
+				func_info.dependent_funcs,
+				instr.error_stmt
+			).isError()){
+				return Result::ERROR;
+			}
+		}
+
+
 		const sema::Error::ID sema_error_id = this->context.sema_buffer.createError(
-			error_value, this->get_sema_location(instr.error_stmt)
+			error_value, std::move(return_params_to_delete), this->get_sema_location(instr.error_stmt)
 		);
 
 		this->get_current_scope_level().stmtBlock().emplace_back(sema_error_id);
@@ -8967,13 +9068,23 @@ namespace pcit::panther{
 				}
 			}
 
-			
+
+			SymbolProc::FuncInfo& func_info = this->symbol_proc.extra_info.as<SymbolProc::FuncInfo>();
+
+			if(this->get_special_member_call_dependents<SpecialMemberKind::DELETE, true>(
+				created_iterator_type_id,
+				TermInfo::ValueCategory::CONCRETE_MUT,
+				func_info.dependent_funcs,
+				instr.for_stmt
+			).isError()){
+				return Result::ERROR;
+			}
+
 
 			//////////////////
 			// iterable passed
 
 			if(in_comptime_func){
-				SymbolProc::FuncInfo& func_info = this->symbol_proc.extra_info.as<SymbolProc::FuncInfo>();
 
 				func_info.dependent_funcs.emplace(
 					iterable_impl.methods[create_iterator_func_index].as<sema::Func::ID>()
@@ -10135,7 +10246,7 @@ namespace pcit::panther{
 
 						SymbolProc::FuncInfo& func_info = this->symbol_proc.extra_info.as<SymbolProc::FuncInfo>();
 
-						if(func_info.is_constructor() == false){
+						if(func_info.is_constructor == false){
 							this->emit_error("Invalid scope for `@completeInit()`", instr.func_call);
 							return Result::ERROR;
 						}
@@ -10157,14 +10268,14 @@ namespace pcit::panther{
 						for(size_t member_i = 0; member_i < return_struct_type.memberVars.size(); member_i+=1){
 							if(this->ident_lifetime_state_is_uninit_with_default(
 								sema::ReturnParamAccessorLifetimeStateID(
-									*func_info.constructor_ret_param, uint32_t(member_i)
+									func_info.constructor_ret_param(), uint32_t(member_i)
 								)
 							)){
 								func_info.num_members_of_initializing_are_uninit -= 1;
 
 								const sema::Assign::ID assign_default_value = this->context.sema_buffer.createAssign(
 									this->context.sema_buffer.createAccessor(
-										sema::Expr(*func_info.constructor_ret_param),
+										sema::Expr(func_info.constructor_ret_param()),
 										current_func_type.returnTypes[0].asTypeID(),
 										uint32_t(member_i)
 									),
@@ -10178,7 +10289,7 @@ namespace pcit::panther{
 
 						if(func_info.num_members_of_initializing_are_uninit == 0){
 							this->set_ident_lifetime_state(
-								*func_info.constructor_ret_param, sema::ScopeLevel::LifetimeState::INIT
+								func_info.constructor_ret_param(), sema::ScopeLevel::LifetimeState::INIT
 							);
 							
 						}else{
@@ -29994,6 +30105,21 @@ namespace pcit::panther{
 								return evo::resultError;
 							}
 
+							if(
+								this->func_scope_current_value_stage().requiresRuntime()
+								&& delete_overload_func_type.attributes.isRuntime == false
+							){
+								this->emit_error(
+									"Cannot call a non-runtime [delete] within a runtime function",
+									location,
+									Diagnostic::Info(
+										"Called operator [delete] was defined here:",
+										this->get_location(*delete_overload)
+									)
+								);
+								return evo::resultError;
+							}
+
 							if(this->currently_in_unsafe() == false && delete_overload_func_type.attributes.isUnsafe){
 								this->emit_error(
 									"Call to unsafe [delete] not in an unsafe scope",
@@ -30041,6 +30167,21 @@ namespace pcit::panther{
 							){
 								this->emit_error(
 									"Cannot call a non-comptime [copy] initialization within a comptime function",
+									location,
+									Diagnostic::Info(
+										"Called operator [copy] initialization was defined here:",
+										this->get_location(sema_func)
+									)
+								);
+								return evo::resultError;
+							}
+
+							if(
+								this->func_scope_current_value_stage().requiresRuntime()
+								&& sema_func_type.attributes.isRuntime == false
+							){
+								this->emit_error(
+									"Cannot call a non-runtime [copy] initialization within a runtime function",
 									location,
 									Diagnostic::Info(
 										"Called operator [copy] initialization was defined here:",
@@ -30114,6 +30255,21 @@ namespace pcit::panther{
 								return evo::resultError;
 							}
 
+							if(
+								this->func_scope_current_value_stage().requiresRuntime()
+								&& sema_func_type.attributes.isRuntime == false
+							){
+								this->emit_error(
+									"Cannot call a non-runtime [copy] assignment within a runtime function",
+									location,
+									Diagnostic::Info(
+										"Called operator [copy] assignment was defined here:",
+										this->get_location(sema_func)
+									)
+								);
+								return evo::resultError;
+							}
+
 							if(this->currently_in_unsafe() == false && sema_func_type.attributes.isUnsafe){
 								this->emit_error(
 									"Call to unsafe [copy] assignment not in an unsafe scope",
@@ -30155,6 +30311,27 @@ namespace pcit::panther{
 							){
 								this->emit_error(
 									"Cannot call a non-comptime [copy] initialization within a comptime function",
+									location,
+									evo::SmallVector<Diagnostic::Info>{
+										Diagnostic::Info(
+											"Called operator [copy] initialization was defined here:",
+											this->get_location(sema_func)
+										),
+										Diagnostic::Info(
+											"NOTE: [copy] initialization called here as this type does not have an "
+												"explicit [copy] assignment overload"
+										)
+									}
+								);
+								return evo::resultError;
+							}
+
+							if(
+								this->func_scope_current_value_stage().requiresRuntime()
+								&& sema_func_type.attributes.isRuntime == false
+							){
+								this->emit_error(
+									"Cannot call a non-runtime [copy] initialization within a runtime function",
 									location,
 									evo::SmallVector<Diagnostic::Info>{
 										Diagnostic::Info(
@@ -30231,6 +30408,27 @@ namespace pcit::panther{
 								return evo::resultError;
 							}
 
+							if(
+								this->func_scope_current_value_stage().requiresRuntime()
+								&& sema_func_type.attributes.isRuntime == false
+							){
+								this->emit_error(
+									"Cannot call a non-runtime [delete] within a runtime function",
+									location,
+									evo::SmallVector<Diagnostic::Info>{
+										Diagnostic::Info(
+											"Called operator [delete] was defined here:",
+											this->get_location(sema_func)
+										),
+										Diagnostic::Info(
+											"NOTE: [delete] called here as this type does not have an "
+												"explicit [copy] assignment overload"
+										)
+									}
+								);
+								return evo::resultError;
+							}
+
 							if(this->currently_in_unsafe() == false && sema_func_type.attributes.isUnsafe){
 								this->emit_error(
 									"Call to unsafe [delete] not in an unsafe scope",
@@ -30282,6 +30480,21 @@ namespace pcit::panther{
 							){
 								this->emit_error(
 									"Cannot call a non-comptime [move] initialization within a comptime function",
+									location,
+									Diagnostic::Info(
+										"Called operator [move] initialization was defined here:",
+										this->get_location(sema_func)
+									)
+								);
+								return evo::resultError;
+							}
+
+							if(
+								this->func_scope_current_value_stage().requiresRuntime()
+								&& sema_func_type.attributes.isRuntime == false
+							){
+								this->emit_error(
+									"Cannot call a non-runtime [move] initialization within a runtime function",
 									location,
 									Diagnostic::Info(
 										"Called operator [move] initialization was defined here:",
@@ -30353,6 +30566,21 @@ namespace pcit::panther{
 								return evo::resultError;
 							}
 
+							if(
+								this->func_scope_current_value_stage().requiresRuntime()
+								&& sema_func_type.attributes.isRuntime == false
+							){
+								this->emit_error(
+									"Cannot call a non-runtime [move] assignment within a runtime function",
+									location,
+									Diagnostic::Info(
+										"Called operator [move] assignment was defined here:",
+										this->get_location(sema_func)
+									)
+								);
+								return evo::resultError;
+							}
+
 							if(this->currently_in_unsafe() == false && sema_func_type.attributes.isUnsafe){
 								this->emit_error(
 									"Call to unsafe [move] assignment not in an unsafe scope",
@@ -30388,6 +30616,27 @@ namespace pcit::panther{
 							){
 								this->emit_error(
 									"Cannot call a non-comptime [move] initialization within a comptime function",
+									location,
+									evo::SmallVector<Diagnostic::Info>{
+										Diagnostic::Info(
+											"Called operator [move] initialization was defined here:",
+											this->get_location(sema_func)
+										),
+										Diagnostic::Info(
+											"NOTE: [move] initialization called here as this type does not have an "
+												"explicit [move] assignment overload"
+										)
+									}
+								);
+								return evo::resultError;
+							}
+
+							if(
+								this->func_scope_current_value_stage().requiresRuntime()
+								&& sema_func_type.attributes.isRuntime == false
+							){
+								this->emit_error(
+									"Cannot call a non-runtime [move] initialization within a runtime function",
 									location,
 									evo::SmallVector<Diagnostic::Info>{
 										Diagnostic::Info(
@@ -30445,6 +30694,27 @@ namespace pcit::panther{
 							){
 								this->emit_error(
 									"Cannot call a non-comptime [delete] within a comptime function",
+									location,
+									evo::SmallVector<Diagnostic::Info>{
+										Diagnostic::Info(
+											"Called operator [delete] was defined here:",
+											this->get_location(sema_func)
+										),
+										Diagnostic::Info(
+											"NOTE: [delete] called here as this type does not have an "
+												"explicit [move] assignment overload"
+										)
+									}
+								);
+								return evo::resultError;
+							}
+
+							if(
+								this->func_scope_current_value_stage().requiresRuntime()
+								&& sema_func_type.attributes.isRuntime == false
+							){
+								this->emit_error(
+									"Cannot call a non-runtime [delete] within a runtime function",
 									location,
 									evo::SmallVector<Diagnostic::Info>{
 										Diagnostic::Info(
@@ -30552,12 +30822,12 @@ namespace pcit::panther{
 
 	auto SemanticAnalyzer::currently_in_unsafe() const -> bool {
 		if(this->symbol_proc.extra_info.is<SymbolProc::FuncInfo>()){
-			if(this->symbol_proc.extra_info.as<SymbolProc::FuncInfo>().unsafe_expr_depth != 0){
+			if(this->symbol_proc.extra_info.as<SymbolProc::FuncInfo>().is_in_unsafe_expr()){
 				return true;
 			}
 
 		}else if(this->symbol_proc.extra_info.is<SymbolProc::NonLocalVarInfo>()){
-			if(this->symbol_proc.extra_info.as<SymbolProc::NonLocalVarInfo>().unsafe_expr_depth != 0){
+			if(this->symbol_proc.extra_info.as<SymbolProc::NonLocalVarInfo>().is_in_unsafe_expr()){
 				return true;
 			}
 		}
@@ -32449,7 +32719,7 @@ namespace pcit::panther{
 
 
 			if(lifetime_state.has_value()){
-				if(this->symbol_proc.extra_info.as<SymbolProc::FuncInfo>().defer_depth > 0){
+				if(this->symbol_proc.extra_info.as<SymbolProc::FuncInfo>().is_in_defer()){
 					bool found_defer_main_scope = false;
 					for(const sema::ScopeLevel::ID scope_id_for_defer : this->scope){
 						if(found_defer_main_scope){

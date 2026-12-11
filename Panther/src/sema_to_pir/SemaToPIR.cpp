@@ -750,40 +750,6 @@ namespace pcit::panther{
 
 			this->push_scope_level();
 
-			if(this->current_func_type->hasNamedReturns){
-				for(size_t i = 0; TypeInfo::VoidableID ret_type : this->current_func_type->returnTypes){
-					this->get_current_scope_level().defers.emplace_back(
-						AutoDeleteManagedLifetimeTarget(func_type_info.return_params[i].expr, ret_type.asTypeID()),
-						DeferItem::Targets{
-							.on_scope_end = false,
-							.on_return    = false,
-							.on_error     = true,
-							.on_continue  = false,
-							.on_break     = false,
-						}
-					);
-
-					i += 1;
-				}
-			}
-
-			if(sema_func.hasNamedErrors()){
-				for(uint32_t i = 0; TypeInfo::VoidableID error_type : this->current_func_type->errorTypes){
-					this->get_current_scope_level().defers.emplace_back(
-						AutoDeleteManagedLifetimeTarget(ManagedLifetimeErrorParam(i), error_type.asTypeID()),
-						DeferItem::Targets{
-							.on_scope_end = false,
-							.on_return    = false,
-							.on_error     = true,
-							.on_continue  = false,
-							.on_break     = false,
-						}
-					);
-
-					i += 1;
-				}
-			}
-
 
 			if(
 				sema_func.name.is<Token::ID>() &&
@@ -2713,6 +2679,27 @@ namespace pcit::panther{
 							for(const ScopeLevel& scope_level : this->scope_levels | std::views::reverse){
 								this->output_defers_for_scope_level<DeferTarget::RETURN>(scope_level);
 							}
+
+							for(
+								size_t i = return_stmt.errorReturnParamsToDelete.size() - 1;
+								bool should_delete : return_stmt.errorReturnParamsToDelete | std::views::reverse
+							){
+								EVO_DEFER([&](){ i -= 1; });
+							
+								if(should_delete == false){ continue; }
+
+								const pir::Expr except_param_pir_expr = this->handler.createCalcPtr(
+									this->handler.createLoad(this->param_allocas.back(), this->module.createPtrType()),
+									*this->current_func_type_info->error_return_type,
+									evo::SmallVector<pir::CalcPtr::Index>{
+										pir::CalcPtr::Index(0), pir::CalcPtr::Index(int64_t(i))
+									}
+								);
+
+								this->delete_expr(
+									except_param_pir_expr, this->current_func_type->errorTypes[i].asTypeID()
+								);
+							}
 						}
 
 						this->handler.createRet(this->handler.createBoolean(false));
@@ -2763,17 +2750,27 @@ namespace pcit::panther{
 						),
 						this->get_expr_register(*error_stmt.value)
 					);
-					for(const ScopeLevel& scope_level : this->scope_levels | std::views::reverse){
-						this->output_defers_for_scope_level<DeferTarget::ERROR>(scope_level);
-					}
-					this->handler.createRet(this->handler.createBoolean(true));
-
-				}else{
-					for(const ScopeLevel& scope_level : this->scope_levels | std::views::reverse){
-						this->output_defers_for_scope_level<DeferTarget::ERROR>(scope_level);
-					}
-					this->handler.createRet(this->handler.createBoolean(true));
 				}
+
+				for(const ScopeLevel& scope_level : this->scope_levels | std::views::reverse){
+					this->output_defers_for_scope_level<DeferTarget::ERROR>(scope_level);
+				}
+
+				for(
+					size_t i = error_stmt.returnParamsToDelete.size() - 1;
+					bool should_delete : error_stmt.returnParamsToDelete | std::views::reverse
+				){
+					EVO_DEFER([&](){ i -= 1; });
+				
+					if(should_delete == false){ continue; }
+
+					this->delete_expr(
+						this->current_func_type_info->return_params[i].expr,
+						this->current_func_type->returnTypes[i].asTypeID()
+					);
+				}
+
+				this->handler.createRet(this->handler.createBoolean(true));
 				
 			} break;
 
@@ -3225,6 +3222,11 @@ namespace pcit::panther{
 				}
 
 				if(while_stmt.block.isTerminated() == false){
+					const Location location =
+						this->get_location(Diagnostic::Location::get(while_stmt.whileToken, *this->current_source));
+
+					const auto ssl = this->create_scoped_source_location(location.line_number, location.collumn_number);
+
 					this->output_defers_for_scope_level<DeferTarget::SCOPE_END>(this->scope_levels.back());
 					this->handler.createJump(cond_block);
 				}
@@ -3840,8 +3842,9 @@ namespace pcit::panther{
 									target_expr.errorReturnParamID()
 								);
 
-							this->get_current_scope_level().lifetime_states[ManagedLifetimeErrorParam(err_ret_param.index)]
-								= true;
+							this->get_current_scope_level().lifetime_states[
+								ManagedLifetimeErrorParam(err_ret_param.index)
+							] = true;
 						} break;
 
 						case sema::Expr::Kind::BLOCK_EXPR_OUTPUT: {
@@ -3885,8 +3888,9 @@ namespace pcit::panther{
 									target_expr.errorReturnParamID()
 								);
 
-							this->get_current_scope_level().lifetime_states[ManagedLifetimeErrorParam(err_ret_param.index)]
-								= false;
+							this->get_current_scope_level().lifetime_states[
+								ManagedLifetimeErrorParam(err_ret_param.index)
+							] = false;
 						} break;
 
 						case sema::Expr::Kind::BLOCK_EXPR_OUTPUT: {
