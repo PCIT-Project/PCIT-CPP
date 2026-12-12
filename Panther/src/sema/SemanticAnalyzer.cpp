@@ -32728,7 +32728,7 @@ namespace pcit::panther{
 
 
 
-	auto SemanticAnalyzer::get_ident_lifetime_state(sema::ScopeLevel::LifetimeStateID lifetime_state_id)
+	auto SemanticAnalyzer::get_ident_lifetime_state(sema::ScopeLevel::LifetimeStateID lifetime_state_id) const
 	-> TermInfo::LifetimeState {
 		for(size_t scope_level_index = this->scope.size() - 1; const sema::ScopeLevel::ID scope_id : this->scope){
 			const sema::ScopeLevel& scope_level = this->context.sema_buffer.getScopeManager().getLevel(scope_id);
@@ -32787,7 +32787,7 @@ namespace pcit::panther{
 
 	auto SemanticAnalyzer::ident_lifetime_state_is_uninit_with_default(
 		sema::ScopeLevel::LifetimeStateID lifetime_state_id
-	) -> bool {
+	) const -> bool {
 		for(size_t scope_level_index = this->scope.size() - 1; const sema::ScopeLevel::ID scope_id : this->scope){
 			const sema::ScopeLevel& scope_level = this->context.sema_buffer.getScopeManager().getLevel(scope_id);
 
@@ -33335,6 +33335,33 @@ namespace pcit::panther{
 		}
 
 		return evo::Result<>();
+	}
+
+
+
+	auto SemanticAnalyzer::num_initialized_members_of_constructor_output() const -> size_t {
+		const SymbolProc::FuncInfo& func_info = this->symbol_proc.extra_info.as<SymbolProc::FuncInfo>();
+
+		evo::debugAssert(func_info.is_constructor, "Not currently in a constructor");
+
+		const sema::Func& current_func = this->get_current_func();
+		const BaseType::Function& current_func_type = this->context.getTypeManager().getFunction(current_func.typeID);
+
+		const TypeInfo::ID constructing_type_id = current_func_type.returnTypes[0].asTypeID();
+		const BaseType::Struct& constructing_struct_type = this->context.getTypeManager().getStruct(
+			this->context.getTypeManager().getTypeInfo(constructing_type_id).baseTypeID().structID()
+		);
+
+		size_t num_initialized = 0;
+		for(uint32_t i = 0; i < constructing_struct_type.memberVars.size(); i+=1){
+			auto lifetime_id = sema::ReturnParamAccessorLifetimeStateID(func_info.return_params[0], i);
+
+			const TermInfo::LifetimeState lifetime_state = this->get_ident_lifetime_state(lifetime_id);
+
+			num_initialized += size_t(lifetime_state == TermInfo::LifetimeState::INIT);
+		}
+
+		return num_initialized;
 	}
 
 
@@ -42148,6 +42175,8 @@ namespace pcit::panther{
 	-> void {
 		for(SymbolProc::ID symbol_proc_to_add_id : symbol_procs){
 			SymbolProc& symbol_proc_to_add = this->context.symbol_proc_manager.getSymbolProc(symbol_proc_to_add_id);
+
+			const auto lock = std::scoped_lock(symbol_proc_to_add.waiting_for_lock);
 
 			if(symbol_proc_to_add.hasErroredNoLock()){ continue; }
 

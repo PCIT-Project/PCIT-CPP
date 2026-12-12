@@ -1,6 +1,14 @@
 # Change Log
 
 <!---------------------------------->
+<a name="v0.0.446.4"></a>
+## v0.0.446.4
+
+### Panther
+- Fixed race condition in semantic analysis
+
+
+<!---------------------------------->
 <a name="v0.0.446.3"></a>
 ## v0.0.446.3
 

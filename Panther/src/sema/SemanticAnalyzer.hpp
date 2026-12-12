@@ -575,18 +575,18 @@ namespace pcit::panther{
 
 
 			//////////////////
-			// value states
+			// lifetime states
 
 			auto add_ident_lifetime_state(
 				sema::ScopeLevel::LifetimeStateID lifetime_state_id, sema::ScopeLevel::LifetimeState lifetime_state
 			) -> void;
 
 			[[nodiscard]] auto get_ident_lifetime_state(sema::ScopeLevel::LifetimeStateID lifetime_state_id)
-				-> TermInfo::LifetimeState;
+				const -> TermInfo::LifetimeState;
 
 			[[nodiscard]] auto ident_lifetime_state_is_uninit_with_default(
 				sema::ScopeLevel::LifetimeStateID lifetime_state_id
-			) -> bool;
+			) const -> bool;
 
 			auto set_ident_lifetime_state(
 				sema::ScopeLevel::LifetimeStateID lifetime_state_id, sema::ScopeLevel::LifetimeState lifetime_state
@@ -609,6 +609,10 @@ namespace pcit::panther{
 			[[nodiscard]] auto check_lifetime_state_of_values_in_defer_for_scope_level(
 				const sema::ScopeLevel& scope_level, Diagnostic::Location location
 			) -> evo::Result<>;
+
+
+
+			[[nodiscard]] auto num_initialized_members_of_constructor_output() const -> size_t;
 
 
 			///////////////////////////////////T
