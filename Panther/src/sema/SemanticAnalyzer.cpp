@@ -5727,8 +5727,6 @@ namespace pcit::panther{
 									);
 								}
 							}
-
-							func_info.num_members_of_initializing_are_uninit = return_struct_type.memberVars.size();
 						}
 					} break;
 
@@ -7410,11 +7408,16 @@ namespace pcit::panther{
 				return Result::ERROR;
 			}
 
-			if(func_info.num_members_of_initializing_are_uninit != 0){
+			if(
+				func_info.is_constructor
+				&& this->get_ident_lifetime_state(func_info.constructor_ret_param()) != TermInfo::LifetimeState::INIT
+			){
 				const TypeInfo& return_type = 
 					this->context.getTypeManager().getTypeInfo(current_func_type.returnTypes[0].asTypeID());
 				const BaseType::Struct& return_struct_type =
 					this->context.getTypeManager().getStruct(return_type.baseTypeID().structID());
+
+				size_t num_defaulted = 0;
 
 				for(size_t member_i = 0; member_i < return_struct_type.memberVars.size(); member_i+=1){
 					if(this->ident_lifetime_state_is_uninit_with_default(
@@ -7422,8 +7425,6 @@ namespace pcit::panther{
 							func_info.constructor_ret_param(), uint32_t(member_i)
 						)
 					)){
-						func_info.num_members_of_initializing_are_uninit -= 1;
-
 						const sema::Assign::ID assign_default_value = this->context.sema_buffer.createAssign(
 							this->context.sema_buffer.createAccessor(
 								sema::Expr(func_info.constructor_ret_param()),
@@ -7435,28 +7436,35 @@ namespace pcit::panther{
 						);
 
 						this->get_current_scope_level().stmtBlock().emplace_back(assign_default_value);
+
+						num_defaulted += 1;
 					}
 				}
 
-				if(func_info.num_members_of_initializing_are_uninit == 0){
+
+				const size_t num_members_of_initializing_are_uninit =
+					this->num_uninit_members_of_constructor_output() - num_defaulted;
+
+
+				if(num_members_of_initializing_are_uninit == 0){
 					this->set_ident_lifetime_state(
 						func_info.constructor_ret_param(), sema::ScopeLevel::LifetimeState::INIT
 					);
 					
 				}else{
-					if(func_info.num_members_of_initializing_are_uninit == 1){
+					if(num_members_of_initializing_are_uninit == 1){
 						this->emit_error(
 							"Not all members of the output are initialized",
 							instr.return_stmt,
 							Diagnostic::Info("Missing 1 member")
 						);
 
-					}else if(func_info.num_members_of_initializing_are_uninit > 1){
+					}else if(num_members_of_initializing_are_uninit > 1){
 						this->emit_error(
 							"Not all members of the output are initialized",
 							instr.return_stmt,
 							Diagnostic::Info(
-								std::format("Missing {} members", func_info.num_members_of_initializing_are_uninit)
+								std::format("Missing {} members", num_members_of_initializing_are_uninit)
 							)
 						);
 					}
@@ -7694,13 +7702,19 @@ namespace pcit::panther{
 
 
 		SymbolProc::FuncInfo& func_info = this->symbol_proc.extra_info.as<SymbolProc::FuncInfo>();
-		if(func_info.num_members_of_initializing_are_uninit != 0){
+		if(
+			func_info.is_constructor
+			&& this->get_ident_lifetime_state(func_info.constructor_ret_param()) != TermInfo::LifetimeState::INIT
+		){
 			const BaseType::Struct& constructing_struct_type = this->context.getTypeManager().getStruct(
 				this->context.getTypeManager().getTypeInfo(current_func_type.returnTypes[0].asTypeID())
 					.baseTypeID().structID()
 			);
 
-			if(func_info.num_members_of_initializing_are_uninit != constructing_struct_type.memberVars.size()){
+			const size_t num_members_of_initializing_are_uninit =
+				this->num_uninit_members_of_constructor_output();
+
+			if(num_members_of_initializing_are_uninit != constructing_struct_type.memberVars.size()){
 				const Source& current_func_source =
 					this->context.getSourceManager()[current_func.sourceID.as<Source::ID>()];
 				const std::string_view output_param_name =
@@ -7709,7 +7723,7 @@ namespace pcit::panther{
 				this->emit_error(
 					std::format(
 						"{} members of constructor output value \"{}\" at error return statement are uninitialized",
-						func_info.num_members_of_initializing_are_uninit,
+						num_members_of_initializing_are_uninit,
 						output_param_name
 					),
 					instr.error_stmt,
@@ -10244,7 +10258,7 @@ namespace pcit::panther{
 						}
 
 
-						SymbolProc::FuncInfo& func_info = this->symbol_proc.extra_info.as<SymbolProc::FuncInfo>();
+						const SymbolProc::FuncInfo& func_info = this->symbol_proc.extra_info.as<SymbolProc::FuncInfo>();
 
 						if(func_info.is_constructor == false){
 							this->emit_error("Invalid scope for `@completeInit()`", instr.func_call);
@@ -10252,7 +10266,10 @@ namespace pcit::panther{
 						}
 
 
-						if(func_info.num_members_of_initializing_are_uninit == 0){ break; }
+						if(
+							this->get_ident_lifetime_state(func_info.constructor_ret_param())
+								== TermInfo::LifetimeState::INIT
+						){ break; }
 
 
 						const BaseType::Function& current_func_type = this->context.getTypeManager().getFunction(
@@ -10265,14 +10282,15 @@ namespace pcit::panther{
 						const BaseType::Struct& return_struct_type =
 							this->context.getTypeManager().getStruct(return_type.baseTypeID().structID());
 
-						for(size_t member_i = 0; member_i < return_struct_type.memberVars.size(); member_i+=1){
-							if(this->ident_lifetime_state_is_uninit_with_default(
-								sema::ReturnParamAccessorLifetimeStateID(
-									func_info.constructor_ret_param(), uint32_t(member_i)
-								)
-							)){
-								func_info.num_members_of_initializing_are_uninit -= 1;
 
+						size_t num_defaulted = 0;
+						for(size_t member_i = 0; member_i < return_struct_type.memberVars.size(); member_i+=1){
+							auto lifetime_id = sema::ReturnParamAccessorLifetimeStateID(
+								func_info.constructor_ret_param(), uint32_t(member_i)
+							);
+
+
+							if(this->ident_lifetime_state_is_uninit_with_default(lifetime_id)){
 								const sema::Assign::ID assign_default_value = this->context.sema_buffer.createAssign(
 									this->context.sema_buffer.createAccessor(
 										sema::Expr(func_info.constructor_ret_param()),
@@ -10284,29 +10302,34 @@ namespace pcit::panther{
 								);
 
 								this->get_current_scope_level().stmtBlock().emplace_back(assign_default_value);
+
+								num_defaulted += 1;
 							}
 						}
 
-						if(func_info.num_members_of_initializing_are_uninit == 0){
+						const size_t num_members_of_initializing_are_uninit = 
+							this->num_uninit_members_of_constructor_output() - num_defaulted;
+
+						if(num_members_of_initializing_are_uninit == 0){
 							this->set_ident_lifetime_state(
 								func_info.constructor_ret_param(), sema::ScopeLevel::LifetimeState::INIT
 							);
 							
 						}else{
-							if(func_info.num_members_of_initializing_are_uninit == 1){
+							if(num_members_of_initializing_are_uninit == 1){
 								this->emit_error(
 									"Not all members of the output are initialized",
 									instr.func_call,
 									Diagnostic::Info("Missing 1 member")
 								);
 
-							}else if(func_info.num_members_of_initializing_are_uninit > 1){
+							}else if(num_members_of_initializing_are_uninit > 1){
 								this->emit_error(
 									"Not all members of the output are initialized",
 									instr.func_call,
 									Diagnostic::Info(
 										std::format(
-											"Missing {} members", func_info.num_members_of_initializing_are_uninit
+											"Missing {} members", num_members_of_initializing_are_uninit
 										)
 									)
 								);
@@ -32691,25 +32714,28 @@ namespace pcit::panther{
 				switch(lifetime_state_info.state){
 					case sema::ScopeLevel::LifetimeState::UNINIT:
 					case sema::ScopeLevel::LifetimeState::MOVED_FROM: {
-						SymbolProc::FuncInfo& func_info = this->symbol_proc.extra_info.as<SymbolProc::FuncInfo>();
-						func_info.num_members_of_initializing_are_uninit += 1;
+						const SymbolProc::FuncInfo& func_info = this->symbol_proc.extra_info.as<SymbolProc::FuncInfo>();
 
-						if(func_info.num_members_of_initializing_are_uninit == 1){
+						if(
+							this->get_ident_lifetime_state(func_info.constructor_ret_param())
+								== TermInfo::LifetimeState::INIT
+						){
 							this->set_ident_lifetime_state(
-								lifetime_state_id.as<sema::ReturnParamAccessorLifetimeStateID>().id,
-								sema::ScopeLevel::LifetimeState::INITIALIZING
+								func_info.constructor_ret_param(), sema::ScopeLevel::LifetimeState::INITIALIZING
 							);
 						}
 					} break;
 
 					case sema::ScopeLevel::LifetimeState::INIT: {
-						SymbolProc::FuncInfo& func_info = this->symbol_proc.extra_info.as<SymbolProc::FuncInfo>();
-						func_info.num_members_of_initializing_are_uninit -= 1;
+						const SymbolProc::FuncInfo& func_info = this->symbol_proc.extra_info.as<SymbolProc::FuncInfo>();
 
-						if(func_info.num_members_of_initializing_are_uninit == 0){
+						if(
+							this->get_ident_lifetime_state(func_info.constructor_ret_param())
+								== TermInfo::LifetimeState::INITIALIZING
+							&& this->num_uninit_members_of_constructor_output() == 0
+						){
 							this->set_ident_lifetime_state(
-								lifetime_state_id.as<sema::ReturnParamAccessorLifetimeStateID>().id,
-								sema::ScopeLevel::LifetimeState::INIT
+								func_info.constructor_ret_param(), sema::ScopeLevel::LifetimeState::INIT
 							);
 						}
 					} break;
@@ -33046,9 +33072,6 @@ namespace pcit::panther{
 							} break;
 						}
 					}
-
-					SymbolProc::FuncInfo& func_info = this->symbol_proc.extra_info.as<SymbolProc::FuncInfo>();
-					func_info.num_members_of_initializing_are_uninit = 0;
 				}
 
 				this->set_ident_lifetime_state(target.returnParamID(), lifetime_state);
@@ -33142,12 +33165,17 @@ namespace pcit::panther{
 							lifetime_state
 						);
 
+						if(this->num_uninit_members_of_constructor_output() == 0){
+							const SymbolProc::FuncInfo& func_info =
+								this->symbol_proc.extra_info.as<SymbolProc::FuncInfo>();
+							
+							this->set_ident_lifetime_state(
+								func_info.constructor_ret_param(), sema::ScopeLevel::LifetimeState::INIT
+							);
+						}
 
 						if(this->scope.inObjectMainScope()){
-							SymbolProc::FuncInfo& func_info = this->symbol_proc.extra_info.as<SymbolProc::FuncInfo>();
-							func_info.num_members_of_initializing_are_uninit -= 1;
-
-							if(func_info.num_members_of_initializing_are_uninit == 0){
+							if(this->num_uninit_members_of_constructor_output() == 0){
 								this->set_ident_lifetime_state(
 									accessor.target.returnParamID(), sema::ScopeLevel::LifetimeState::INIT
 								);
@@ -33339,7 +33367,7 @@ namespace pcit::panther{
 
 
 
-	auto SemanticAnalyzer::num_initialized_members_of_constructor_output() const -> size_t {
+	auto SemanticAnalyzer::num_uninit_members_of_constructor_output() const -> size_t {
 		const SymbolProc::FuncInfo& func_info = this->symbol_proc.extra_info.as<SymbolProc::FuncInfo>();
 
 		evo::debugAssert(func_info.is_constructor, "Not currently in a constructor");
@@ -33358,7 +33386,7 @@ namespace pcit::panther{
 
 			const TermInfo::LifetimeState lifetime_state = this->get_ident_lifetime_state(lifetime_id);
 
-			num_initialized += size_t(lifetime_state == TermInfo::LifetimeState::INIT);
+			num_initialized += size_t(lifetime_state != TermInfo::LifetimeState::INIT);
 		}
 
 		return num_initialized;

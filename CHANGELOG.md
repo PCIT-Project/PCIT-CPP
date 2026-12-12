@@ -1,6 +1,14 @@
 # Change Log
 
 <!---------------------------------->
+<a name="v0.0.446.5"></a>
+## v0.0.446.5
+
+### Panther
+- Fixed checking that a constructor output is properly initialized when members are initialized is sub-scopes
+
+
+<!---------------------------------->
 <a name="v0.0.446.4"></a>
 ## v0.0.446.4
 

@@ -1906,10 +1906,6 @@ namespace pcit::panther{
 			struct FuncInfo{
 				std::stack<sema::Stmt, evo::SmallVector<sema::Stmt, 16>> subscopes{};
 
-				size_t num_members_of_initializing_are_uninit = 0;
-				size_t unsafe_expr_depth = 0;
-				size_t defer_depth = 0;
-
 				evo::SmallVector<std::optional<TypeInfo::ID>> param_type_to_check_if_is_copy{};
 				evo::SmallVector<sema::Param::ID> actual_variadic_params{};
 				evo::SmallVector<sema::ReturnParam::ID> return_params{};
@@ -1925,6 +1921,9 @@ namespace pcit::panther{
 				std::unordered_set<sema::GlobalVar::ID> dependent_vars{};
 				std::unordered_set<const BaseType::Interface::Impl*> dependent_impls{};
 				bool depends_on_panic = false;
+
+				size_t unsafe_expr_depth = 0;
+				size_t defer_depth = 0;
 
 				bool currently_rt_diff = false;
 				bool is_constructor = false;

@@ -611,8 +611,8 @@ namespace pcit::panther{
 			) -> evo::Result<>;
 
 
-
-			[[nodiscard]] auto num_initialized_members_of_constructor_output() const -> size_t;
+			[[nodiscard]] auto num_uninit_members_of_constructor_output() const -> size_t;
+			
 
 
 			///////////////////////////////////T
