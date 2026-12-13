@@ -31267,12 +31267,7 @@ namespace pcit::panther{
 			} break;
 
 			case WaitOnSymbolProcResult::IS_TEMPLATE_SUB_SYMBOL: {
-				this->wait_on_symbol_proc_emit_error(
-					wait_on_symbol_proc_result,
-					ident,
-					std::format("Identifier \"{}\" was not defined in this scope", ident_str)
-				);
-				return evo::Unexpected(Result::ERROR);
+				// Might be ok, check later
 			} break;
 
 			case WaitOnSymbolProcResult::NEED_TO_WAIT: {
@@ -31290,17 +31285,35 @@ namespace pcit::panther{
 		// find sema
 
 		for(size_t i = this->scope.size() - 1; sema::ScopeLevel::ID scope_level_id : this->scope){
+			const bool is_global_scope = i == 0;
+			const bool is_inside_current_encapsulating_symbol = i >= this->scope.getCurrentEncapsulatingSymbolIndex();
+
 			const evo::Expected<TermInfo, AnalyzeExprIdentInScopeLevelError> scope_level_lookup = 
 				this->analyze_expr_ident_in_scope_level<NEEDS_DEF, ScopeAccessRequirement::NONE>(
 					ident,
 					ident_str,
 					this->context.sema_buffer.getScopeManager().getLevel(scope_level_id),
-					i >= this->scope.getCurrentEncapsulatingSymbolIndex() || i == 0,
-					i == 0,
+					is_inside_current_encapsulating_symbol || is_global_scope,
+					is_global_scope,
 					nullptr
 				);
 
-			if(scope_level_lookup.has_value()){ return scope_level_lookup.value(); }
+			if(scope_level_lookup.has_value()){
+				if(wait_on_symbol_proc_result != WaitOnSymbolProcResult::IS_TEMPLATE_SUB_SYMBOL){
+					return scope_level_lookup.value();
+				}
+
+				if(is_inside_current_encapsulating_symbol){
+					return scope_level_lookup.value();
+				}
+
+				this->wait_on_symbol_proc_emit_error(
+					wait_on_symbol_proc_result,
+					ident,
+					std::format("Identifier \"{}\" was not defined in this scope", ident_str)
+				);
+				return evo::Unexpected(Result::ERROR);
+			}
 
 			switch(scope_level_lookup.error()){
 				case AnalyzeExprIdentInScopeLevelError::DOESNT_EXIST: {

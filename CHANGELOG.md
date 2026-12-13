@@ -1,6 +1,14 @@
 # Change Log
 
 <!---------------------------------->
+<a name="v0.0.448.1"></a>
+## v0.0.448.1
+
+### Panther
+- Fixed name resolution when inside a function that has attribute `#nonTemplateDependent` and is inside a templated struct, and an identifier that's defined within the function (or a parameter) has a same name as a member of that struct
+
+
+<!---------------------------------->
 <a name="v0.0.448.0"></a>
 ## v0.0.448.0
 
@@ -46,7 +54,7 @@
 ## v0.0.446.2
 
 ### Panther
-- Fixed missing check that a definition of `@panic` existons when `@_ctAlloc` is used and unreachable mode is panic
+- Fixed missing check that a definition of `@panic` existence when `@_ctAlloc` is used and unreachable mode is panic
 
 
 <!---------------------------------->
