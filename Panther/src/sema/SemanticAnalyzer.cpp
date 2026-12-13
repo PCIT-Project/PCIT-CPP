@@ -11794,7 +11794,7 @@ namespace pcit::panther{
 
 
 		switch(target.getExpr().kind()){
-			case sema::Expr::Kind::VAR: {
+			case sema::Expr::Kind::VAR: case sema::Expr::Kind::EXCEPT_PARAM: {
 				// safe, nothing to do...
 			} break;
 
@@ -17858,17 +17858,44 @@ namespace pcit::panther{
 		}
 
 		switch(target.getExpr().kind()){
-			case sema::Expr::Kind::VAR: {
+			case sema::Expr::Kind::VAR: case sema::Expr::Kind::EXCEPT_PARAM: {
 				// safe, nothing to do...
+			} break;
+
+			case sema::Expr::Kind::ACCESSOR: {
+				if(this->currently_in_unsafe()){ break; }
+
+				const sema::Accessor& accessor =
+					this->context.getSemaBuffer().getAccessor(target.getExpr().accessorID());
+
+				if(accessor.target.kind() != sema::Expr::Kind::PARAM){
+					this->emit_error("Unsafe move while not in an unsafe scope", instr.prefix);
+					return Result::ERROR;
+				}
+
+				const Token::Kind current_func_name_token_kind = this->source.getTokenBuffer()[
+					this->get_current_func().name.as<Token::ID>()
+				].kind();
+
+				if(current_func_name_token_kind == Token::Kind::KEYWORD_DELETE){
+					// safe
+
+				}else if(current_func_name_token_kind == Token::Kind::KEYWORD_MOVE){
+					const sema::Param& param = this->context.getSemaBuffer().getParam(accessor.target.paramID());
+					if(param.index != 0){
+						this->emit_error("Unsafe move while not in an unsafe scope", instr.prefix);
+						return Result::ERROR;
+					}
+
+				}else{
+					this->emit_error("Unsafe move while not in an unsafe scope", instr.prefix);
+					return Result::ERROR;
+				}
 			} break;
 
 			default: {
 				if(this->currently_in_unsafe() == false){
-					this->emit_error(
-						"Unsafe move while not in an unsafe scope",
-						instr.prefix,
-						Diagnostic::Info("Note: moving anything but a local variable is unsafe")
-					);
+					this->emit_error("Unsafe move while not in an unsafe scope", instr.prefix);
 					return Result::ERROR;
 				}
 			} break;
@@ -43474,10 +43501,14 @@ namespace pcit::panther{
 			}else{
 				if(instantiation_infos.empty()){
 					if constexpr(MAY_EMIT_ERROR){
+						auto infos = evo::SmallVector<Diagnostic::Info>();
+						this->diagnostic_print_type_info(expected_type_id, infos, "Expected type: ");
+						this->diagnostic_print_type_info(
+							got_expr.type_id.as<TypeInfo::ID>(), infos, "Got type:      "
+						);
+
 						this->emit_error(
-							"Cannot implicitly convert to this type as it has no matching "
-								"operator `new`",
-							location
+							"Cannot implicitly convert to this type to the target type", location, std::move(infos)
 						);
 					}
 					return TypeCheckInfo::fail();

@@ -1,6 +1,15 @@
 # Change Log
 
 <!---------------------------------->
+<a name="v0.0.447.0"></a>
+## v0.0.447.0
+
+### Panther
+- Added safe `move` of except parameters
+- Fixed members of `this` in operator `move` being incorrectly requiring unsafe when assignment move
+
+
+<!---------------------------------->
 <a name="v0.0.446.5"></a>
 ## v0.0.446.5
 
