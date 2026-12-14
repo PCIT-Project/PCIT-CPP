@@ -31107,8 +31107,16 @@ namespace pcit::panther{
 					infos.emplace_back("Cause of error: unknown exception in external function call");
 				} break;
 
-				case pir::ExecutionEngine::FuncRunError::Code::UNKNOWN_EXCEPTION: {
-					infos.emplace_back("Cause of error: unknown exception");
+				case pir::ExecutionEngine::FuncRunError::Code::INVALID_FUNCTION_POINTER: {
+					infos.emplace_back("Cause of error: attempted to call an invalid function pointer");
+				} break;
+
+				case pir::ExecutionEngine::FuncRunError::Code::UNREACHABLE: {
+					infos.emplace_back("Cause of error: reached an unreachable");
+				} break;
+
+				case pir::ExecutionEngine::FuncRunError::Code::INVALID_CODE: {
+					// handled later
 				} break;
 
 				case pir::ExecutionEngine::FuncRunError::Code::ASSEMBLY: {
@@ -31129,7 +31137,14 @@ namespace pcit::panther{
 			
 			comptime_context_data.reset();
 
-			this->emit_error("Error occured while running comptime function call", location, std::move(infos));
+			if(run_result.error().code != pir::ExecutionEngine::FuncRunError::Code::INVALID_CODE){
+				this->emit_error("Error occured while running comptime function call", location, std::move(infos));
+			}else{
+				this->emit_fatal(
+					"Encountered invalid codegen while running comptime function call", location, std::move(infos)
+				);
+			}
+
 			return evo::resultError;
 		}
 

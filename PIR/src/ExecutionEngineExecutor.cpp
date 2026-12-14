@@ -293,7 +293,7 @@ namespace pcit::pir{
 						this->get_expr_ptr(call_inst.target.as<PtrCall>().location, stack_frame);
 
 					if(target_ptr.isError()){
-						this->last_error = FuncRunError::Code::UNKNOWN_EXCEPTION;
+						this->last_error = FuncRunError::Code::SEG_FAULT;
 						break;
 					}
 
@@ -301,7 +301,7 @@ namespace pcit::pir{
 						this->engine.lookupFunction(target_ptr.value());
 
 					if(target_function_id_lookup.has_value() == false){
-						this->last_error = FuncRunError::Code::UNKNOWN_EXCEPTION;
+						this->last_error = FuncRunError::Code::INVALID_FUNCTION_POINTER;
 						break;
 					}
 
@@ -435,7 +435,7 @@ namespace pcit::pir{
 						this->get_expr_ptr(call_void_inst.target.as<PtrCall>().location, stack_frame);
 
 					if(target_ptr.isError()){
-						this->last_error = FuncRunError::Code::UNKNOWN_EXCEPTION;
+						this->last_error = FuncRunError::Code::SEG_FAULT;
 						break;
 					}
 
@@ -443,7 +443,7 @@ namespace pcit::pir{
 						this->engine.lookupFunction(target_ptr.value());
 
 					if(target_function_id_lookup.has_value() == false){
-						this->last_error = FuncRunError::Code::UNKNOWN_EXCEPTION;
+						this->last_error = FuncRunError::Code::INVALID_FUNCTION_POINTER;
 						break;
 					}
 
@@ -576,7 +576,7 @@ namespace pcit::pir{
 						this->get_expr_ptr(call_no_return_inst.target.as<PtrCall>().location, stack_frame);
 
 					if(target_ptr.isError()){
-						this->last_error = FuncRunError::Code::UNKNOWN_EXCEPTION;
+						this->last_error = FuncRunError::Code::SEG_FAULT;
 						break;
 					}
 
@@ -584,7 +584,7 @@ namespace pcit::pir{
 						this->engine.lookupFunction(target_ptr.value());
 
 					if(target_function_id_lookup.has_value() == false){
-						this->last_error = FuncRunError::Code::UNKNOWN_EXCEPTION;
+						this->last_error = FuncRunError::Code::INVALID_FUNCTION_POINTER;
 						break;
 					}
 
@@ -694,7 +694,7 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::UNREACHABLE: {
-				this->last_error = FuncRunError::Code::UNKNOWN_EXCEPTION;
+				this->last_error = FuncRunError::Code::UNREACHABLE;
 				break;
 			} break;
 
@@ -712,7 +712,7 @@ namespace pcit::pir{
 				}
 
 				if(found == false){
-					this->last_error = FuncRunError::Code::UNKNOWN_EXCEPTION;
+					this->last_error = FuncRunError::Code::INVALID_CODE;
 					break;
 				}
 			} break;
@@ -763,7 +763,7 @@ namespace pcit::pir{
 
 				const evo::Result<std::byte*> source_ptr = this->get_expr_ptr(load_inst.source, stack_frame);
 				if(source_ptr.isError()){
-					this->last_error = FuncRunError::Code::UNKNOWN_EXCEPTION;
+					this->last_error = FuncRunError::Code::SEG_FAULT;
 					break;
 				}
 				if(source_ptr.value() == nullptr){
@@ -778,7 +778,7 @@ namespace pcit::pir{
 					__try{
 						generic_value = core::GenericValue::fromData(data_proxy);
 					}__except(0x1){
-						this->last_error = FuncRunError::Code::UNKNOWN_EXCEPTION;
+						this->last_error = FuncRunError::Code::SEG_FAULT;
 						break;
 					}
 
@@ -797,7 +797,7 @@ namespace pcit::pir{
 
 				evo::Result<std::byte*> destination_ptr = this->get_expr_ptr(store_inst.destination, stack_frame);
 				if(destination_ptr.isError()){
-					this->last_error = FuncRunError::Code::UNKNOWN_EXCEPTION;
+					this->last_error = FuncRunError::Code::SEG_FAULT;
 					break;
 				}
 				if(destination_ptr.value() == nullptr){
@@ -821,7 +821,7 @@ namespace pcit::pir{
 						__try{
 							std::memmove(destination_ptr.value(), value_ptr, store_type_size);
 						}__except(0x1){
-							this->last_error = FuncRunError::Code::UNKNOWN_EXCEPTION;
+							this->last_error = FuncRunError::Code::SEG_FAULT;
 							break;
 						}
 
@@ -836,7 +836,7 @@ namespace pcit::pir{
 						__try{
 							*dst_pointer_full = 0;
 						}__except(0x1){
-							this->last_error = FuncRunError::Code::UNKNOWN_EXCEPTION;
+							this->last_error = FuncRunError::Code::SEG_FAULT;
 							break;
 						}
 
@@ -853,7 +853,7 @@ namespace pcit::pir{
 
 				evo::Result<std::byte*> ptr = this->get_expr_ptr(calc_ptr_inst.basePtr, stack_frame);
 				if(ptr.isError()){
-					this->last_error = FuncRunError::Code::UNKNOWN_EXCEPTION;
+					this->last_error = FuncRunError::Code::SEG_FAULT;
 					break;
 				}
 				if(ptr.value() == nullptr){
@@ -898,13 +898,13 @@ namespace pcit::pir{
 
 					}else if(ptr_type.kind() == Type::Kind::STRUCT){
 						if(index < 0){
-							this->last_error = FuncRunError::Code::UNKNOWN_EXCEPTION;
+							this->last_error = FuncRunError::Code::INVALID_CODE;
 							break;
 						}
 
 						const StructType& struct_type = this->engine.module.getStructType(ptr_type);
 						if(uint64_t(index) + 1 > struct_type.members.size()){
-							this->last_error = FuncRunError::Code::UNKNOWN_EXCEPTION;
+							this->last_error = FuncRunError::Code::INVALID_CODE;
 							break;
 						}
 
@@ -936,7 +936,7 @@ namespace pcit::pir{
 
 				evo::Result<std::byte*> dst_ptr = this->get_expr_ptr(memcpy_inst.dst, stack_frame);
 				if(dst_ptr.isError()){
-					this->last_error = FuncRunError::Code::UNKNOWN_EXCEPTION;
+					this->last_error = FuncRunError::Code::SEG_FAULT;
 					break;
 				}
 				if(dst_ptr.value() == nullptr){
@@ -946,7 +946,7 @@ namespace pcit::pir{
 
 				evo::Result<std::byte*> src_ptr = this->get_expr_ptr(memcpy_inst.src, stack_frame);
 				if(src_ptr.isError()){
-					this->last_error = FuncRunError::Code::UNKNOWN_EXCEPTION;
+					this->last_error = FuncRunError::Code::SEG_FAULT;
 					break;
 				}
 				if(src_ptr.value() == nullptr){
@@ -961,7 +961,7 @@ namespace pcit::pir{
 					__try{
 						std::memcpy(dst_ptr.value(), src_ptr.value(), num_bytes);
 					}__except(0x1){
-						this->last_error = FuncRunError::Code::UNKNOWN_EXCEPTION;
+						this->last_error = FuncRunError::Code::SEG_FAULT;
 						break;
 					}
 
@@ -975,7 +975,7 @@ namespace pcit::pir{
 
 				evo::Result<std::byte*> dst_ptr = this->get_expr_ptr(memset_inst.dst, stack_frame);
 				if(dst_ptr.isError()){
-					this->last_error = FuncRunError::Code::UNKNOWN_EXCEPTION;
+					this->last_error = FuncRunError::Code::SEG_FAULT;
 					break;
 				}
 				if(dst_ptr.value() == nullptr){
@@ -993,7 +993,7 @@ namespace pcit::pir{
 					__try{
 						std::memset(dst_ptr.value(), value, num_bytes);
 					}__except(0x1){
-						this->last_error = FuncRunError::Code::UNKNOWN_EXCEPTION;
+						this->last_error = FuncRunError::Code::SEG_FAULT;
 						break;
 					}
 
@@ -2054,7 +2054,7 @@ namespace pcit::pir{
 
 				evo::Result<std::byte*> target_ptr = this->get_expr_ptr(cmpxchg.target, stack_frame);
 				if(target_ptr.isError()){
-					this->last_error = FuncRunError::Code::UNKNOWN_EXCEPTION;
+					this->last_error = FuncRunError::Code::SEG_FAULT;
 					break;
 				}
 
@@ -2140,7 +2140,7 @@ namespace pcit::pir{
 
 				evo::Result<std::byte*> target_ptr = this->get_expr_ptr(atomic_rmw.target, stack_frame);
 				if(target_ptr.isError()){
-					this->last_error = FuncRunError::Code::UNKNOWN_EXCEPTION;
+					this->last_error = FuncRunError::Code::SEG_FAULT;
 					break;
 				}
 
@@ -2555,7 +2555,6 @@ namespace pcit::pir{
 
 					return std::bit_cast<std::byte*>(*mapped_ptr);
 				}
-
 			} break;
 		}
 	}

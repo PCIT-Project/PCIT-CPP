@@ -1,6 +1,15 @@
 # Change Log
 
 <!---------------------------------->
+<a name="v0.0.448.2"></a>
+## v0.0.448.2
+
+### Panther
+- Fixed `pantherVMMemPageDealloc` incorrectly erroring that a page was already deallocated when it was re-allocated
+- Fixed missing location info for error of checked arithmetic
+
+
+<!---------------------------------->
 <a name="v0.0.448.1"></a>
 ## v0.0.448.1
 
@@ -70,6 +79,7 @@
 	- Also fixes race condition when in a comptime function call
 - Fixed missing checks on call to `delete` on created iterator for `for`
 	- Also fixes race condition when in a comptime function call
+
 
 <!---------------------------------->
 <a name="v0.0.446.0"></a>

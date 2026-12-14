@@ -125,7 +125,7 @@ namespace pcit::panther{
 
 			auto mark_alloc(void* ptr, size_t size) -> void {
 				const auto lock = std::scoped_lock(this->allocations_currently_allocated_lock);
-				this->allocations_currently_allocated.emplace(ptr, AllocationInfo(size, true));
+				this->allocations_currently_allocated.insert_or_assign(ptr, AllocationInfo(size, true));
 			}
 
 			enum class MarkDeallocError : uint32_t {

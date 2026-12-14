@@ -85,8 +85,14 @@ namespace pcit::pir{
 					break; case ExecutionEngineExecutor::FuncRunError::Code::UNKNOWN_EXCEPTION_IN_EXTERN_FUNC:
 						evo::printlnBlue("Process stopped with code: UNKNOWN_EXCEPTION_IN_EXTERN_FUNC");
 
-					break; case ExecutionEngineExecutor::FuncRunError::Code::UNKNOWN_EXCEPTION:
-						evo::printlnBlue("Process stopped with code: UNKNOWN_EXCEPTION");
+					break; case ExecutionEngineExecutor::FuncRunError::Code::INVALID_FUNCTION_POINTER:
+						evo::printlnBlue("Process stopped with code: INVALID_FUNCTION_POINTER");
+
+					break; case ExecutionEngineExecutor::FuncRunError::Code::UNREACHABLE:
+						evo::printlnBlue("Process stopped with code: UNREACHABLE");
+
+					break; case ExecutionEngineExecutor::FuncRunError::Code::INVALID_CODE:
+						evo::printlnBlue("Process stopped with code: INVALID_CODE");
 
 					break; case ExecutionEngineExecutor::FuncRunError::Code::ASSEMBLY:
 						evo::printlnBlue("Process stopped with code: ASSEMBLY");
@@ -207,8 +213,14 @@ namespace pcit::pir{
 						break; case ExecutionEngineExecutor::FuncRunError::Code::UNKNOWN_EXCEPTION_IN_EXTERN_FUNC:
 							evo::printBlue("Process stopped with code: UNKNOWN_EXCEPTION_IN_EXTERN_FUNC\n\n");
 
-						break; case ExecutionEngineExecutor::FuncRunError::Code::UNKNOWN_EXCEPTION:
-							evo::printBlue("Process stopped with code: UNKNOWN_EXCEPTION\n\n");
+						break; case ExecutionEngineExecutor::FuncRunError::Code::INVALID_FUNCTION_POINTER:
+							evo::printBlue("Process stopped with code: INVALID_FUNCTION_POINTER\n\n");
+
+						break; case ExecutionEngineExecutor::FuncRunError::Code::UNREACHABLE:
+							evo::printBlue("Process stopped with code: UNREACHABLE\n\n");
+
+						break; case ExecutionEngineExecutor::FuncRunError::Code::INVALID_CODE:
+							evo::printBlue("Process stopped with code: INVALID_CODE\n\n");
 
 						break; case ExecutionEngineExecutor::FuncRunError::Code::ASSEMBLY:
 							evo::printBlue("Process stopped with code: ASSEMBLY\n\n");
@@ -255,8 +267,14 @@ namespace pcit::pir{
 							break; case ExecutionEngineExecutor::FuncRunError::Code::UNKNOWN_EXCEPTION_IN_EXTERN_FUNC:
 								evo::printBlue("Process stopped with code: UNKNOWN_EXCEPTION_IN_EXTERN_FUNC\n\n");
 
-							break; case ExecutionEngineExecutor::FuncRunError::Code::UNKNOWN_EXCEPTION:
-								evo::printBlue("Process stopped with code: UNKNOWN_EXCEPTION\n\n");
+							break; case ExecutionEngineExecutor::FuncRunError::Code::INVALID_FUNCTION_POINTER:
+								evo::printBlue("Process stopped with code: INVALID_FUNCTION_POINTER\n\n");
+
+							break; case ExecutionEngineExecutor::FuncRunError::Code::UNREACHABLE:
+								evo::printBlue("Process stopped with code: UNREACHABLE\n\n");
+
+							break; case ExecutionEngineExecutor::FuncRunError::Code::INVALID_CODE:
+								evo::printBlue("Process stopped with code: INVALID_CODE\n\n");
 
 							break; case ExecutionEngineExecutor::FuncRunError::Code::ASSEMBLY:
 								evo::printBlue("Process stopped with code: ASSEMBLY\n\n");

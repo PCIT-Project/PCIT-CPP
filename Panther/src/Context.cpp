@@ -1274,16 +1274,7 @@ namespace pcit::panther{
 					this->execution_engine.runFunction(entry_func_pir_id, std::span<core::GenericValue>());
 
 				if(run_result.has_value() == false){
-					if(run_result.error().code == UNKNOWN_EXCEPTION_IN_EXTERN_FUNC){
-						this->emitFatal(
-							"Encountered fatal exception while executing a build from the build system",
-							Diagnostic::Location::NONE
-						);
-						
-					}else{
-						this->interpreter_result_emit_diagnostic(run_result.error());
-					}
-
+					this->interpreter_result_emit_diagnostic(run_result.error());
 					return evo::resultError;
 				}
 
@@ -2490,8 +2481,16 @@ namespace pcit::panther{
 				infos.emplace_back("Cause of error: unknown exception in external function call");
 			} break;
 
-			case pir::ExecutionEngine::FuncRunError::Code::UNKNOWN_EXCEPTION: {
-				infos.emplace_back("Cause of error: unknown exception");
+			case pir::ExecutionEngine::FuncRunError::Code::INVALID_FUNCTION_POINTER: {
+				infos.emplace_back("Cause of error: attempted to call an invalid function pointer");
+			} break;
+
+			case pir::ExecutionEngine::FuncRunError::Code::UNREACHABLE: {
+				infos.emplace_back("Cause of error: reached an unreachable");
+			} break;
+
+			case pir::ExecutionEngine::FuncRunError::Code::INVALID_CODE: {
+				// handled later
 			} break;
 
 			case pir::ExecutionEngine::FuncRunError::Code::ASSEMBLY: {
@@ -2517,11 +2516,20 @@ namespace pcit::panther{
 			i -= 1;
 		}
 
-		this->emitError(
-			"Error occured while running interpreter",
-			Diagnostic::Location::NONE,
-			std::move(infos)
-		);
+
+		if(func_run_error.code != pir::ExecutionEngine::FuncRunError::Code::INVALID_CODE){
+			this->emitError(
+				"Error occured while running interpreter",
+				Diagnostic::Location::NONE,
+				std::move(infos)
+			);
+		}else{
+			this->emitFatal(
+				"Invalid code encountered while running interpreter",
+				Diagnostic::Location::NONE,
+				std::move(infos)
+			);
+		}
 	}
 
 
@@ -4962,18 +4970,15 @@ namespace pcit::panther{
 				pir::Module::createBoolType()
 			);
 		}();
-		enum class DeallocError : uint32_t {
-			NOT_ALLOCATED = 0,
-			ALREADY_DEALLOCATED = 1,
-		};
 		this->execution_engine.registerExternFunc(
 			panther_vm_mem_page_dealloc,
-			[](void* buffer_ptr, size_t buffer_size, DeallocError* dealloc_error) -> bool {
+			[](void* buffer_ptr, size_t buffer_size, PantherVMContext::MarkDeallocError* dealloc_error) -> bool {
 				PantherVMContext& panther_vm_context = panther_vm_context_lookup.get_current_context();
 
-				const auto dealloc_res = panther_vm_context.mark_dealloc(buffer_ptr);
+				const evo::Expected<void, PantherVMContext::MarkDeallocError> dealloc_res =
+					panther_vm_context.mark_dealloc(buffer_ptr);
 				if(dealloc_res.has_value() == false){
-					*dealloc_error = std::bit_cast<DeallocError>(dealloc_res.error());
+					*dealloc_error = dealloc_res.error();
 					return true;
 				}
 

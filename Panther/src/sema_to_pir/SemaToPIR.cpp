@@ -4538,6 +4538,8 @@ namespace pcit::panther{
 	-> std::optional<pir::Expr> {
 		const sema::FuncCall& func_call = this->context.getSemaBuffer().getFuncCall(expr.funcCallID());
 
+		const auto ssl = this->create_scoped_source_location(func_call.location);
+		
 		if(func_call.target.is<IntrinsicFunc::Kind>()){
 			return this->intrinsic_func_call_expr<MODE>(func_call, store_locations);
 
@@ -4545,7 +4547,6 @@ namespace pcit::panther{
 			return this->template_intrinsic_func_call_expr<MODE>(func_call, store_locations);
 		}
 
-		const auto ssl = this->create_scoped_source_location(func_call.location);
 
 		const BaseType::Function::ID target_type_id = [&]() -> BaseType::Function::ID {
 			if(func_call.target.is<sema::FuncCall::FuncPtr>()){
