@@ -49,10 +49,26 @@ namespace pcit::pir{
 			this->engine.run_debugger(*this);
 
 		if(debugger_res.has_value() == false){
-			auto stack_trace = evo::SmallVector<Function::ID>();
-
+			auto stack_trace = evo::SmallVector<FuncRunError::StackFrame>();
 			for(const StackFrame& stack_frame : this->stack_frames){
-				stack_trace.emplace_back(stack_frame.func_id);
+
+				const Expr& current_expr = (*stack_frame.current_basic_block)[stack_frame.instruction_index - 1];
+
+				auto location = std::optional<meta::SourceLocation>();
+				switch(current_expr.kind()){
+					break; case Expr::Kind::CALL:
+						location = stack_frame.reader.getCall(current_expr).sourceLocation;
+						
+					break; case Expr::Kind::CALL_VOID:
+						location = stack_frame.reader.getCallVoid(current_expr).sourceLocation;
+						
+					break; case Expr::Kind::CALL_NO_RETURN:
+						location = stack_frame.reader.getCallNoReturn(current_expr).sourceLocation;
+						
+					break; default: break;
+				}
+
+				stack_trace.emplace_back(stack_frame.func_id, location);
 			}
 
 			return evo::Unexpected(
@@ -69,9 +85,26 @@ namespace pcit::pir{
 		}
 
 
-		auto stack_trace = evo::SmallVector<Function::ID>();
+		auto stack_trace = evo::SmallVector<FuncRunError::StackFrame>();
 		for(const StackFrame& stack_frame : this->stack_frames){
-			stack_trace.emplace_back(stack_frame.func_id);
+
+			const Expr& current_expr = (*stack_frame.current_basic_block)[stack_frame.instruction_index - 1];
+
+			auto location = std::optional<meta::SourceLocation>();
+			switch(current_expr.kind()){
+				break; case Expr::Kind::CALL:
+					location = stack_frame.reader.getCall(current_expr).sourceLocation;
+					
+				break; case Expr::Kind::CALL_VOID:
+					location = stack_frame.reader.getCallVoid(current_expr).sourceLocation;
+					
+				break; case Expr::Kind::CALL_NO_RETURN:
+					location = stack_frame.reader.getCallNoReturn(current_expr).sourceLocation;
+					
+				break; default: break;
+			}
+
+			stack_trace.emplace_back(stack_frame.func_id, location);
 		}
 
 		return evo::Unexpected(
@@ -93,10 +126,10 @@ namespace pcit::pir{
 		const Function& func = this->engine.module.getFunction(func_id);
 		const BasicBlock::ID basic_block_id = *func.begin();
 
-		auto reader_agent = InstrReader(this->engine.module, func);
+		auto reader = InstrReader(this->engine.module, func);
 
 		StackFrame& stack_frame = this->stack_frames.emplace_back(
-			func_id, basic_block_id, reader_agent, &reader_agent.getBasicBlock(basic_block_id)
+			func_id, basic_block_id, reader, &reader.getBasicBlock(basic_block_id)
 		);
 
 		for(size_t i = 0; core::GenericValue& arg : arguments){
@@ -183,7 +216,7 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::CALL: {
-				const Call& call_inst = stack_frame.reader_agent.getCall(expr);
+				const Call& call_inst = stack_frame.reader.getCall(expr);
 
 				stack_frame.ret_value = expr;
 				stack_frame.instruction_index += 1;
@@ -193,7 +226,7 @@ namespace pcit::pir{
 					const Function& func = this->engine.module.getFunction(func_id);
 					const BasicBlock::ID basic_block_id = *func.begin();
 
-					auto reader_agent = InstrReader(this->engine.module, func);
+					auto reader = InstrReader(this->engine.module, func);
 
 					auto params = evo::SmallVector<std::byte*>();
 					for(const Expr arg : call_inst.args){
@@ -202,7 +235,7 @@ namespace pcit::pir{
 						if(generic_value == nullptr){
 							params.emplace_back(nullptr);
 
-						}else if(stack_frame.reader_agent.getExprType(arg).kind() == Type::Kind::PTR){
+						}else if(stack_frame.reader.getExprType(arg).kind() == Type::Kind::PTR){
 							params.emplace_back(generic_value->getPtr<std::byte*>());
 
 						}else{
@@ -211,12 +244,12 @@ namespace pcit::pir{
 					}
 
 					StackFrame& new_stack_frame = this->stack_frames.emplace_back(
-						func_id, basic_block_id, reader_agent, &reader_agent.getBasicBlock(basic_block_id)
+						func_id, basic_block_id, reader, &reader.getBasicBlock(basic_block_id)
 					);
 
 					if(this->stack_frames.size() > this->engine.max_call_depth){
 						this->last_error = FuncRunError::Code::EXCEEDED_MAX_CALL_DEPTH;
-						break;
+						return std::nullopt;
 					}
 
 					new_stack_frame.params = std::move(params);
@@ -237,7 +270,7 @@ namespace pcit::pir{
 
 					if(extern_func_ptr.has_value() == false){
 						this->last_error = FuncRunError::Code::UNREGISTERED_EXTERN_FUNC;
-						break;
+						return std::nullopt;
 					}
 
 					auto params = evo::SmallVector<std::byte*>();
@@ -247,7 +280,7 @@ namespace pcit::pir{
 						if(generic_value == nullptr){
 							params.emplace_back(nullptr);
 
-						}else if(stack_frame.reader_agent.getExprType(arg).kind() == Type::Kind::PTR){
+						}else if(stack_frame.reader.getExprType(arg).kind() == Type::Kind::PTR){
 							params.emplace_back(generic_value->getPtr<std::byte*>());
 
 						}else{
@@ -279,7 +312,7 @@ namespace pcit::pir{
 							(*extern_func_ptr)(params.data(), ret_ptr);
 						}__except(0x1){
 							this->last_error = FuncRunError::Code::UNKNOWN_EXCEPTION_IN_EXTERN_FUNC;
-							break;
+							return std::nullopt;
 						}
 
 					#else
@@ -294,7 +327,7 @@ namespace pcit::pir{
 
 					if(target_ptr.isError()){
 						this->last_error = FuncRunError::Code::SEG_FAULT;
-						break;
+						return std::nullopt;
 					}
 
 					const std::optional<Function::ID> target_function_id_lookup =
@@ -302,13 +335,13 @@ namespace pcit::pir{
 
 					if(target_function_id_lookup.has_value() == false){
 						this->last_error = FuncRunError::Code::INVALID_FUNCTION_POINTER;
-						break;
+						return std::nullopt;
 					}
 
 					const Function& func = *std::bit_cast<Function*>(target_ptr.value());
 					const BasicBlock::ID basic_block_id = *func.begin();
 
-					auto reader_agent = InstrReader(this->engine.module, func);
+					auto reader = InstrReader(this->engine.module, func);
 
 					auto params = evo::SmallVector<std::byte*>();
 					for(const Expr arg : call_inst.args){
@@ -317,7 +350,7 @@ namespace pcit::pir{
 						if(generic_value == nullptr){
 							params.emplace_back(nullptr);
 
-						}else if(stack_frame.reader_agent.getExprType(arg).kind() == Type::Kind::PTR){
+						}else if(stack_frame.reader.getExprType(arg).kind() == Type::Kind::PTR){
 							params.emplace_back(generic_value->getPtr<std::byte*>());
 
 						}else{
@@ -328,13 +361,13 @@ namespace pcit::pir{
 					StackFrame& new_stack_frame = this->stack_frames.emplace_back(
 						*target_function_id_lookup,
 						basic_block_id,
-						reader_agent,
-						&reader_agent.getBasicBlock(basic_block_id)
+						reader,
+						&reader.getBasicBlock(basic_block_id)
 					);
 
 					if(this->stack_frames.size() > this->engine.max_call_depth){
 						this->last_error = FuncRunError::Code::EXCEEDED_MAX_CALL_DEPTH;
-						break;
+						return std::nullopt;
 					}
 
 					new_stack_frame.params = std::move(params);
@@ -346,7 +379,7 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::CALL_VOID: {
-				const CallVoid& call_void_inst = stack_frame.reader_agent.getCallVoid(expr);
+				const CallVoid& call_void_inst = stack_frame.reader.getCallVoid(expr);
 
 				stack_frame.instruction_index += 1;
 
@@ -355,7 +388,7 @@ namespace pcit::pir{
 					const Function& func = this->engine.module.getFunction(func_id);
 					const BasicBlock::ID basic_block_id = *func.begin();
 
-					auto reader_agent = InstrReader(this->engine.module, func);
+					auto reader = InstrReader(this->engine.module, func);
 
 					auto params = evo::SmallVector<std::byte*>();
 					for(const Expr arg : call_void_inst.args){
@@ -364,7 +397,7 @@ namespace pcit::pir{
 						if(generic_value == nullptr){
 							params.emplace_back(nullptr);
 
-						}else if(stack_frame.reader_agent.getExprType(arg).kind() == Type::Kind::PTR){
+						}else if(stack_frame.reader.getExprType(arg).kind() == Type::Kind::PTR){
 							params.emplace_back(generic_value->getPtr<std::byte*>());
 
 						}else{
@@ -373,11 +406,11 @@ namespace pcit::pir{
 					}
 
 					StackFrame& new_stack_frame = this->stack_frames.emplace_back(
-						func_id, basic_block_id, reader_agent, &reader_agent.getBasicBlock(basic_block_id)
+						func_id, basic_block_id, reader, &reader.getBasicBlock(basic_block_id)
 					);
 					if(this->stack_frames.size() > this->engine.max_call_depth){
 						this->last_error = FuncRunError::Code::EXCEEDED_MAX_CALL_DEPTH;
-						break;
+						return std::nullopt;
 					}
 
 					new_stack_frame.params = std::move(params);
@@ -398,7 +431,7 @@ namespace pcit::pir{
 
 					if(extern_func_ptr.has_value() == false){
 						this->last_error = FuncRunError::Code::UNREGISTERED_EXTERN_FUNC;
-						break;
+						return std::nullopt;
 					}
 
 					auto params = evo::SmallVector<std::byte*>();
@@ -408,7 +441,7 @@ namespace pcit::pir{
 						if(generic_value == nullptr){
 							params.emplace_back(nullptr);
 
-						}else if(stack_frame.reader_agent.getExprType(arg).kind() == Type::Kind::PTR){
+						}else if(stack_frame.reader.getExprType(arg).kind() == Type::Kind::PTR){
 							params.emplace_back(generic_value->getPtr<std::byte*>());
 
 						}else{
@@ -421,7 +454,7 @@ namespace pcit::pir{
 							(*extern_func_ptr)(params.data(), nullptr);
 						}__except(0x1){
 							this->last_error = FuncRunError::Code::UNKNOWN_EXCEPTION_IN_EXTERN_FUNC;
-							break;
+							return std::nullopt;
 						}
 
 					#else
@@ -436,7 +469,7 @@ namespace pcit::pir{
 
 					if(target_ptr.isError()){
 						this->last_error = FuncRunError::Code::SEG_FAULT;
-						break;
+						return std::nullopt;
 					}
 
 					const std::optional<Function::ID> target_function_id_lookup =
@@ -444,13 +477,13 @@ namespace pcit::pir{
 
 					if(target_function_id_lookup.has_value() == false){
 						this->last_error = FuncRunError::Code::INVALID_FUNCTION_POINTER;
-						break;
+						return std::nullopt;
 					}
 
 					const Function& func = *std::bit_cast<Function*>(target_ptr.value());
 					const BasicBlock::ID basic_block_id = *func.begin();
 
-					auto reader_agent = InstrReader(this->engine.module, func);
+					auto reader = InstrReader(this->engine.module, func);
 
 					auto params = evo::SmallVector<std::byte*>();
 					for(const Expr arg : call_void_inst.args){
@@ -459,7 +492,7 @@ namespace pcit::pir{
 						if(generic_value == nullptr){
 							params.emplace_back(nullptr);
 
-						}else if(stack_frame.reader_agent.getExprType(arg).kind() == Type::Kind::PTR){
+						}else if(stack_frame.reader.getExprType(arg).kind() == Type::Kind::PTR){
 							params.emplace_back(generic_value->getPtr<std::byte*>());
 
 						}else{
@@ -470,12 +503,12 @@ namespace pcit::pir{
 					StackFrame& new_stack_frame = this->stack_frames.emplace_back(
 						*target_function_id_lookup,
 						basic_block_id,
-						reader_agent,
-						&reader_agent.getBasicBlock(basic_block_id)
+						reader,
+						&reader.getBasicBlock(basic_block_id)
 					);
 					if(this->stack_frames.size() > this->engine.max_call_depth){
 						this->last_error = FuncRunError::Code::EXCEEDED_MAX_CALL_DEPTH;
-						break;
+						return std::nullopt;
 					}
 
 					new_stack_frame.params = std::move(params);
@@ -487,7 +520,7 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::CALL_NO_RETURN: {
-				const CallNoReturn& call_no_return_inst = stack_frame.reader_agent.getCallNoReturn(expr);
+				const CallNoReturn& call_no_return_inst = stack_frame.reader.getCallNoReturn(expr);
 
 				stack_frame.instruction_index += 1;
 
@@ -496,7 +529,7 @@ namespace pcit::pir{
 					const Function& func = this->engine.module.getFunction(func_id);
 					const BasicBlock::ID basic_block_id = *func.begin();
 
-					auto reader_agent = InstrReader(this->engine.module, func);
+					auto reader = InstrReader(this->engine.module, func);
 
 					auto params = evo::SmallVector<std::byte*>();
 					for(const Expr arg : call_no_return_inst.args){
@@ -505,7 +538,7 @@ namespace pcit::pir{
 						if(generic_value == nullptr){
 							params.emplace_back(nullptr);
 
-						}else if(stack_frame.reader_agent.getExprType(arg).kind() == Type::Kind::PTR){
+						}else if(stack_frame.reader.getExprType(arg).kind() == Type::Kind::PTR){
 							params.emplace_back(generic_value->getPtr<std::byte*>());
 
 						}else{
@@ -514,11 +547,11 @@ namespace pcit::pir{
 					}
 
 					StackFrame& new_stack_frame = this->stack_frames.emplace_back(
-						func_id, basic_block_id, reader_agent, &reader_agent.getBasicBlock(basic_block_id)
+						func_id, basic_block_id, reader, &reader.getBasicBlock(basic_block_id)
 					);
 					if(this->stack_frames.size() > this->engine.max_call_depth){
 						this->last_error = FuncRunError::Code::EXCEEDED_MAX_CALL_DEPTH;
-						break;
+						return std::nullopt;
 					}
 
 					new_stack_frame.params = std::move(params);
@@ -539,7 +572,7 @@ namespace pcit::pir{
 
 					if(extern_func_ptr.has_value() == false){
 						this->last_error = FuncRunError::Code::UNREGISTERED_EXTERN_FUNC;
-						break;
+						return std::nullopt;
 					}
 
 					auto params = evo::SmallVector<std::byte*>();
@@ -549,7 +582,7 @@ namespace pcit::pir{
 						if(generic_value == nullptr){
 							params.emplace_back(nullptr);
 
-						}else if(stack_frame.reader_agent.getExprType(arg).kind() == Type::Kind::PTR){
+						}else if(stack_frame.reader.getExprType(arg).kind() == Type::Kind::PTR){
 							params.emplace_back(generic_value->getPtr<std::byte*>());
 
 						}else{
@@ -562,7 +595,7 @@ namespace pcit::pir{
 							(*extern_func_ptr)(params.data(), nullptr);
 						}__except(0x1){
 							this->last_error = FuncRunError::Code::UNKNOWN_EXCEPTION_IN_EXTERN_FUNC;
-							break;
+							return std::nullopt;
 						}
 
 					#else
@@ -577,7 +610,7 @@ namespace pcit::pir{
 
 					if(target_ptr.isError()){
 						this->last_error = FuncRunError::Code::SEG_FAULT;
-						break;
+						return std::nullopt;
 					}
 
 					const std::optional<Function::ID> target_function_id_lookup =
@@ -585,13 +618,13 @@ namespace pcit::pir{
 
 					if(target_function_id_lookup.has_value() == false){
 						this->last_error = FuncRunError::Code::INVALID_FUNCTION_POINTER;
-						break;
+						return std::nullopt;
 					}
 
 					const Function& func = *std::bit_cast<Function*>(target_ptr.value());
 					const BasicBlock::ID basic_block_id = *func.begin();
 
-					auto reader_agent = InstrReader(this->engine.module, func);
+					auto reader = InstrReader(this->engine.module, func);
 
 					auto params = evo::SmallVector<std::byte*>();
 					for(const Expr arg : call_no_return_inst.args){
@@ -600,7 +633,7 @@ namespace pcit::pir{
 						if(generic_value == nullptr){
 							params.emplace_back(nullptr);
 
-						}else if(stack_frame.reader_agent.getExprType(arg).kind() == Type::Kind::PTR){
+						}else if(stack_frame.reader.getExprType(arg).kind() == Type::Kind::PTR){
 							params.emplace_back(generic_value->getPtr<std::byte*>());
 
 						}else{
@@ -611,12 +644,12 @@ namespace pcit::pir{
 					StackFrame& new_stack_frame = this->stack_frames.emplace_back(
 						*target_function_id_lookup,
 						basic_block_id,
-						reader_agent,
-						&reader_agent.getBasicBlock(basic_block_id)
+						reader,
+						&reader.getBasicBlock(basic_block_id)
 					);
 					if(this->stack_frames.size() > this->engine.max_call_depth){
 						this->last_error = FuncRunError::Code::EXCEEDED_MAX_CALL_DEPTH;
-						break;
+						return std::nullopt;
 					}
 
 					new_stack_frame.params = std::move(params);
@@ -636,7 +669,7 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::RET: {
-				const Ret& ret_inst = stack_frame.reader_agent.getRet(expr);
+				const Ret& ret_inst = stack_frame.reader.getRet(expr);
 
 				if(ret_inst.value.has_value()){
 					core::GenericValue ret_value = this->get_expr(*ret_inst.value, stack_frame);
@@ -662,19 +695,19 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::JUMP: {
-				const Jump& jump_inst = stack_frame.reader_agent.getJump(expr);
+				const Jump& jump_inst = stack_frame.reader.getJump(expr);
 
 				stack_frame.previous_basic_block_id = stack_frame.current_basic_block_id;
 				stack_frame.current_basic_block_id = jump_inst.target;
 				stack_frame.instruction_index = 0;
 				stack_frame.current_basic_block =
-					&stack_frame.reader_agent.getBasicBlock(stack_frame.current_basic_block_id);
+					&stack_frame.reader.getBasicBlock(stack_frame.current_basic_block_id);
 
 				return std::nullopt;
 			} break;
 
 			case Expr::Kind::BRANCH: {
-				const Branch& branch_inst = stack_frame.reader_agent.getBranch(expr);
+				const Branch& branch_inst = stack_frame.reader.getBranch(expr);
 
 				const core::GenericValue& cond = this->get_expr(branch_inst.cond, stack_frame);
 
@@ -688,7 +721,7 @@ namespace pcit::pir{
 
 				stack_frame.instruction_index = 0;
 				stack_frame.current_basic_block =
-					&stack_frame.reader_agent.getBasicBlock(stack_frame.current_basic_block_id);
+					&stack_frame.reader.getBasicBlock(stack_frame.current_basic_block_id);
 
 				return std::nullopt;
 			} break;
@@ -699,7 +732,7 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::PHI: {
-				const Phi& phi_inst = stack_frame.reader_agent.getPhi(expr);
+				const Phi& phi_inst = stack_frame.reader.getPhi(expr);
 
 				bool found = false;
 				for(const Phi::Predecessor& predecessor : phi_inst.predecessors){
@@ -718,9 +751,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::SWITCH: {
-				const Switch& switch_inst = stack_frame.reader_agent.getSwitch(expr);
+				const Switch& switch_inst = stack_frame.reader.getSwitch(expr);
 
-				const Type expr_pir_type = stack_frame.reader_agent.getExprType(switch_inst.cond);
+				const Type expr_pir_type = stack_frame.reader.getExprType(switch_inst.cond);
 				const unsigned num_bits = unsigned(this->engine.module.numBytes(expr_pir_type) * 8);
 
 				const core::GenericValue& generic_cond = this->get_expr(switch_inst.cond, stack_frame);
@@ -747,7 +780,7 @@ namespace pcit::pir{
 
 				stack_frame.instruction_index = 0;
 				stack_frame.current_basic_block =
-					&stack_frame.reader_agent.getBasicBlock(stack_frame.current_basic_block_id);
+					&stack_frame.reader.getBasicBlock(stack_frame.current_basic_block_id);
 
 				return std::nullopt;
 			} break;
@@ -757,7 +790,7 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::LOAD: {
-				const Load& load_inst = stack_frame.reader_agent.getLoad(expr);
+				const Load& load_inst = stack_frame.reader.getLoad(expr);
 
 				const size_t type_size = this->engine.module.numBytes(load_inst.type);
 
@@ -790,9 +823,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::STORE: {
-				const Store& store_inst = stack_frame.reader_agent.getStore(expr);
+				const Store& store_inst = stack_frame.reader.getStore(expr);
 
-				const Type store_type = stack_frame.reader_agent.getExprType(store_inst.value);
+				const Type store_type = stack_frame.reader.getExprType(store_inst.value);
 				const size_t store_type_size = this->engine.module.numBytes(store_type);
 
 				evo::Result<std::byte*> destination_ptr = this->get_expr_ptr(store_inst.destination, stack_frame);
@@ -847,7 +880,7 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::CALC_PTR: {
-				const CalcPtr& calc_ptr_inst = stack_frame.reader_agent.getCalcPtr(expr);
+				const CalcPtr& calc_ptr_inst = stack_frame.reader.getCalcPtr(expr);
 				
 				Type ptr_type = calc_ptr_inst.ptrType;
 
@@ -932,7 +965,7 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::MEMCPY: {
-				const Memcpy& memcpy_inst = stack_frame.reader_agent.getMemcpy(expr);
+				const Memcpy& memcpy_inst = stack_frame.reader.getMemcpy(expr);
 
 				evo::Result<std::byte*> dst_ptr = this->get_expr_ptr(memcpy_inst.dst, stack_frame);
 				if(dst_ptr.isError()){
@@ -971,7 +1004,7 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::MEMSET: {
-				const Memset& memset_inst = stack_frame.reader_agent.getMemset(expr);
+				const Memset& memset_inst = stack_frame.reader.getMemset(expr);
 
 				evo::Result<std::byte*> dst_ptr = this->get_expr_ptr(memset_inst.dst, stack_frame);
 				if(dst_ptr.isError()){
@@ -1003,15 +1036,15 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::BIT_CAST: {
-				const BitCast& bit_cast_inst = stack_frame.reader_agent.getBitCast(expr);
+				const BitCast& bit_cast_inst = stack_frame.reader.getBitCast(expr);
 
 				stack_frame.registers[expr] = this->get_expr(bit_cast_inst.fromValue, stack_frame);
 			} break;
 
 			case Expr::Kind::TRUNC: {
-				const Trunc& trunc_inst = stack_frame.reader_agent.getTrunc(expr);
+				const Trunc& trunc_inst = stack_frame.reader.getTrunc(expr);
 
-				const Type from_type = stack_frame.reader_agent.getExprType(trunc_inst.fromValue);
+				const Type from_type = stack_frame.reader.getExprType(trunc_inst.fromValue);
 
 				const core::GenericValue& generic_value = this->get_expr(trunc_inst.fromValue, stack_frame);
 				const core::GenericInt int_value = generic_value.getInt(from_type.getWidth());
@@ -1020,9 +1053,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::FTRUNC: {
-				const FTrunc& ftrunc_inst = stack_frame.reader_agent.getFTrunc(expr);
+				const FTrunc& ftrunc_inst = stack_frame.reader.getFTrunc(expr);
 
-				const Type from_type = stack_frame.reader_agent.getExprType(ftrunc_inst.fromValue);
+				const Type from_type = stack_frame.reader.getExprType(ftrunc_inst.fromValue);
 
 				const core::GenericValue& generic_value = this->get_expr(ftrunc_inst.fromValue, stack_frame);
 				const core::GenericFloat float_value = generic_value_to_float(generic_value, from_type);
@@ -1042,9 +1075,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::SEXT: {
-				const SExt& sext_inst = stack_frame.reader_agent.getSExt(expr);
+				const SExt& sext_inst = stack_frame.reader.getSExt(expr);
 
-				const Type from_type = stack_frame.reader_agent.getExprType(sext_inst.fromValue);
+				const Type from_type = stack_frame.reader.getExprType(sext_inst.fromValue);
 
 				const core::GenericValue& generic_value = this->get_expr(sext_inst.fromValue, stack_frame);
 				const core::GenericInt int_value = generic_value.getInt(from_type.getWidth());
@@ -1053,9 +1086,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::ZEXT: {
-				const ZExt& zext_inst = stack_frame.reader_agent.getZExt(expr);
+				const ZExt& zext_inst = stack_frame.reader.getZExt(expr);
 
-				const Type from_type = stack_frame.reader_agent.getExprType(zext_inst.fromValue);
+				const Type from_type = stack_frame.reader.getExprType(zext_inst.fromValue);
 
 				const core::GenericValue& generic_value = this->get_expr(zext_inst.fromValue, stack_frame);
 				const core::GenericInt int_value = generic_value.getInt(from_type.getWidth());
@@ -1064,9 +1097,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::FEXT: {
-				const FExt& fext_inst = stack_frame.reader_agent.getFExt(expr);
+				const FExt& fext_inst = stack_frame.reader.getFExt(expr);
 
-				const Type from_type = stack_frame.reader_agent.getExprType(fext_inst.fromValue);
+				const Type from_type = stack_frame.reader.getExprType(fext_inst.fromValue);
 
 				const core::GenericValue& generic_value = this->get_expr(fext_inst.fromValue, stack_frame);
 				const core::GenericFloat float_value = generic_value_to_float(generic_value, from_type);
@@ -1086,9 +1119,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::ITOF: {
-				const IToF& itof_inst = stack_frame.reader_agent.getIToF(expr);
+				const IToF& itof_inst = stack_frame.reader.getIToF(expr);
 
-				const Type from_type = stack_frame.reader_agent.getExprType(itof_inst.fromValue);
+				const Type from_type = stack_frame.reader.getExprType(itof_inst.fromValue);
 
 				const core::GenericValue& generic_value = this->get_expr(itof_inst.fromValue, stack_frame);
 				const core::GenericInt int_value = generic_value.getInt(from_type.getWidth());
@@ -1108,9 +1141,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::UITOF: {
-				const IToF& itof_inst = stack_frame.reader_agent.getIToF(expr);
+				const IToF& itof_inst = stack_frame.reader.getIToF(expr);
 
-				const Type from_type = stack_frame.reader_agent.getExprType(itof_inst.fromValue);
+				const Type from_type = stack_frame.reader.getExprType(itof_inst.fromValue);
 
 				const core::GenericValue& generic_value = this->get_expr(itof_inst.fromValue, stack_frame);
 				const core::GenericInt int_value = generic_value.getInt(from_type.getWidth());
@@ -1130,9 +1163,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::FTOI: {
-				const FToI& ftoi_inst = stack_frame.reader_agent.getFToI(expr);
+				const FToI& ftoi_inst = stack_frame.reader.getFToI(expr);
 
-				const Type from_type = stack_frame.reader_agent.getExprType(ftoi_inst.fromValue);
+				const Type from_type = stack_frame.reader.getExprType(ftoi_inst.fromValue);
 
 				const core::GenericValue& generic_value = this->get_expr(ftoi_inst.fromValue, stack_frame);
 				const core::GenericFloat float_value = generic_value_to_float(generic_value, from_type);
@@ -1142,9 +1175,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::FTOUI: {
-				const FToI& ftoi_inst = stack_frame.reader_agent.getFToI(expr);
+				const FToI& ftoi_inst = stack_frame.reader.getFToI(expr);
 
-				const Type from_type = stack_frame.reader_agent.getExprType(ftoi_inst.fromValue);
+				const Type from_type = stack_frame.reader.getExprType(ftoi_inst.fromValue);
 
 				const core::GenericValue& generic_value = this->get_expr(ftoi_inst.fromValue, stack_frame);
 				const core::GenericFloat float_value = generic_value_to_float(generic_value, from_type);
@@ -1154,9 +1187,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::ADD: {
-				const Add& add_inst = stack_frame.reader_agent.getAdd(expr);
+				const Add& add_inst = stack_frame.reader.getAdd(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(add_inst.lhs);
+				const Type arg_type = stack_frame.reader.getExprType(add_inst.lhs);
 				const unsigned num_bits = unsigned(this->engine.module.numBytes(arg_type) * 8);
 
 				const core::GenericInt lhs = this->get_expr(add_inst.lhs, stack_frame).getInt(num_bits);
@@ -1201,9 +1234,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::SADD_WRAP: {
-				const SAddWrap& sadd_wrap_inst = stack_frame.reader_agent.getSAddWrap(expr);
+				const SAddWrap& sadd_wrap_inst = stack_frame.reader.getSAddWrap(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(sadd_wrap_inst.lhs);
+				const Type arg_type = stack_frame.reader.getExprType(sadd_wrap_inst.lhs);
 				const unsigned num_bits = unsigned(this->engine.module.numBytes(arg_type) * 8);
 
 				const core::GenericInt lhs = this->get_expr(sadd_wrap_inst.lhs, stack_frame).getInt(num_bits);
@@ -1227,9 +1260,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::UADD_WRAP: {
-				const UAddWrap& sadd_wrap_inst = stack_frame.reader_agent.getUAddWrap(expr);
+				const UAddWrap& sadd_wrap_inst = stack_frame.reader.getUAddWrap(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(sadd_wrap_inst.lhs);
+				const Type arg_type = stack_frame.reader.getExprType(sadd_wrap_inst.lhs);
 				const unsigned num_bits = unsigned(this->engine.module.numBytes(arg_type) * 8);
 
 				const core::GenericInt lhs = this->get_expr(sadd_wrap_inst.lhs, stack_frame).getInt(num_bits);
@@ -1253,9 +1286,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::SADD_SAT: {
-				const SAddSat& sadd_sat_inst = stack_frame.reader_agent.getSAddSat(expr);
+				const SAddSat& sadd_sat_inst = stack_frame.reader.getSAddSat(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(sadd_sat_inst.lhs);
+				const Type arg_type = stack_frame.reader.getExprType(sadd_sat_inst.lhs);
 				const unsigned num_bits = unsigned(this->engine.module.numBytes(arg_type) * 8);
 
 				const core::GenericInt lhs = this->get_expr(sadd_sat_inst.lhs, stack_frame).getInt(num_bits);
@@ -1265,9 +1298,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::UADD_SAT: {
-				const UAddSat& uadd_sat_inst = stack_frame.reader_agent.getUAddSat(expr);
+				const UAddSat& uadd_sat_inst = stack_frame.reader.getUAddSat(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(uadd_sat_inst.lhs);
+				const Type arg_type = stack_frame.reader.getExprType(uadd_sat_inst.lhs);
 				const unsigned num_bits = unsigned(this->engine.module.numBytes(arg_type) * 8);
 
 				const core::GenericInt lhs = this->get_expr(uadd_sat_inst.lhs, stack_frame).getInt(num_bits);
@@ -1277,9 +1310,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::FADD: {
-				const FAdd& fadd_inst = stack_frame.reader_agent.getFAdd(expr);
+				const FAdd& fadd_inst = stack_frame.reader.getFAdd(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(fadd_inst.lhs);
+				const Type arg_type = stack_frame.reader.getExprType(fadd_inst.lhs);
 
 				const core::GenericFloat lhs =
 					generic_value_to_float(this->get_expr(fadd_inst.lhs, stack_frame), arg_type);
@@ -1290,9 +1323,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::SUB: {
-				const Sub& sub_inst = stack_frame.reader_agent.getSub(expr);
+				const Sub& sub_inst = stack_frame.reader.getSub(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(sub_inst.lhs);
+				const Type arg_type = stack_frame.reader.getExprType(sub_inst.lhs);
 				const unsigned num_bits = unsigned(this->engine.module.numBytes(arg_type) * 8);
 
 				const core::GenericInt lhs = this->get_expr(sub_inst.lhs, stack_frame).getInt(num_bits);
@@ -1340,9 +1373,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::SSUB_WRAP: {
-				const SSubWrap& ssub_wrap_inst = stack_frame.reader_agent.getSSubWrap(expr);
+				const SSubWrap& ssub_wrap_inst = stack_frame.reader.getSSubWrap(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(ssub_wrap_inst.lhs);
+				const Type arg_type = stack_frame.reader.getExprType(ssub_wrap_inst.lhs);
 				const unsigned num_bits = unsigned(this->engine.module.numBytes(arg_type) * 8);
 
 				const core::GenericInt lhs = this->get_expr(ssub_wrap_inst.lhs, stack_frame).getInt(num_bits);
@@ -1366,9 +1399,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::USUB_WRAP: {
-				const USubWrap& ssub_wrap_inst = stack_frame.reader_agent.getUSubWrap(expr);
+				const USubWrap& ssub_wrap_inst = stack_frame.reader.getUSubWrap(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(ssub_wrap_inst.lhs);
+				const Type arg_type = stack_frame.reader.getExprType(ssub_wrap_inst.lhs);
 				const unsigned num_bits = unsigned(this->engine.module.numBytes(arg_type) * 8);
 
 				const core::GenericInt lhs = this->get_expr(ssub_wrap_inst.lhs, stack_frame).getInt(num_bits);
@@ -1392,9 +1425,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::SSUB_SAT: {
-				const SSubSat& ssub_sat_inst = stack_frame.reader_agent.getSSubSat(expr);
+				const SSubSat& ssub_sat_inst = stack_frame.reader.getSSubSat(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(ssub_sat_inst.lhs);
+				const Type arg_type = stack_frame.reader.getExprType(ssub_sat_inst.lhs);
 				const unsigned num_bits = unsigned(this->engine.module.numBytes(arg_type) * 8);
 
 				const core::GenericInt lhs = this->get_expr(ssub_sat_inst.lhs, stack_frame).getInt(num_bits);
@@ -1404,9 +1437,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::USUB_SAT: {
-				const USubSat& usub_sat_inst = stack_frame.reader_agent.getUSubSat(expr);
+				const USubSat& usub_sat_inst = stack_frame.reader.getUSubSat(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(usub_sat_inst.lhs);
+				const Type arg_type = stack_frame.reader.getExprType(usub_sat_inst.lhs);
 				const unsigned num_bits = unsigned(this->engine.module.numBytes(arg_type) * 8);
 
 				const core::GenericInt lhs = this->get_expr(usub_sat_inst.lhs, stack_frame).getInt(num_bits);
@@ -1416,9 +1449,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::FSUB: {
-				const FSub& fsub_inst = stack_frame.reader_agent.getFSub(expr);
+				const FSub& fsub_inst = stack_frame.reader.getFSub(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(fsub_inst.lhs);
+				const Type arg_type = stack_frame.reader.getExprType(fsub_inst.lhs);
 
 				const core::GenericFloat lhs =
 					generic_value_to_float(this->get_expr(fsub_inst.lhs, stack_frame), arg_type);
@@ -1429,9 +1462,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::MUL: {
-				const Mul& mul_inst = stack_frame.reader_agent.getMul(expr);
+				const Mul& mul_inst = stack_frame.reader.getMul(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(mul_inst.lhs);
+				const Type arg_type = stack_frame.reader.getExprType(mul_inst.lhs);
 				const unsigned num_bits = unsigned(this->engine.module.numBytes(arg_type) * 8);
 
 				const core::GenericInt lhs = this->get_expr(mul_inst.lhs, stack_frame).getInt(num_bits);
@@ -1478,9 +1511,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::SMUL_WRAP: {
-				const SMulWrap& smul_wrap_inst = stack_frame.reader_agent.getSMulWrap(expr);
+				const SMulWrap& smul_wrap_inst = stack_frame.reader.getSMulWrap(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(smul_wrap_inst.lhs);
+				const Type arg_type = stack_frame.reader.getExprType(smul_wrap_inst.lhs);
 				const unsigned num_bits = unsigned(this->engine.module.numBytes(arg_type) * 8);
 
 				const core::GenericInt lhs = this->get_expr(smul_wrap_inst.lhs, stack_frame).getInt(num_bits);
@@ -1504,9 +1537,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::UMUL_WRAP: {
-				const UMulWrap& umul_wrap_inst = stack_frame.reader_agent.getUMulWrap(expr);
+				const UMulWrap& umul_wrap_inst = stack_frame.reader.getUMulWrap(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(umul_wrap_inst.lhs);
+				const Type arg_type = stack_frame.reader.getExprType(umul_wrap_inst.lhs);
 				const unsigned num_bits = unsigned(this->engine.module.numBytes(arg_type) * 8);
 
 				const core::GenericInt lhs = this->get_expr(umul_wrap_inst.lhs, stack_frame).getInt(num_bits);
@@ -1530,9 +1563,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::SMUL_SAT: {
-				const SMulSat& smul_sat_inst = stack_frame.reader_agent.getSMulSat(expr);
+				const SMulSat& smul_sat_inst = stack_frame.reader.getSMulSat(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(smul_sat_inst.lhs);
+				const Type arg_type = stack_frame.reader.getExprType(smul_sat_inst.lhs);
 				const unsigned num_bits = unsigned(this->engine.module.numBytes(arg_type) * 8);
 
 				const core::GenericInt lhs = this->get_expr(smul_sat_inst.lhs, stack_frame).getInt(num_bits);
@@ -1542,9 +1575,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::UMUL_SAT: {
-				const UMulSat& umul_sat_inst = stack_frame.reader_agent.getUMulSat(expr);
+				const UMulSat& umul_sat_inst = stack_frame.reader.getUMulSat(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(umul_sat_inst.lhs);
+				const Type arg_type = stack_frame.reader.getExprType(umul_sat_inst.lhs);
 				const unsigned num_bits = unsigned(this->engine.module.numBytes(arg_type) * 8);
 
 				const core::GenericInt lhs = this->get_expr(umul_sat_inst.lhs, stack_frame).getInt(num_bits);
@@ -1554,9 +1587,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::FMUL: {
-				const FMul& fmul_inst = stack_frame.reader_agent.getFMul(expr);
+				const FMul& fmul_inst = stack_frame.reader.getFMul(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(fmul_inst.lhs);
+				const Type arg_type = stack_frame.reader.getExprType(fmul_inst.lhs);
 
 				const core::GenericFloat lhs =
 					generic_value_to_float(this->get_expr(fmul_inst.lhs, stack_frame), arg_type);
@@ -1567,9 +1600,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::SDIV: {
-				const SDiv& sdiv_inst = stack_frame.reader_agent.getSDiv(expr);
+				const SDiv& sdiv_inst = stack_frame.reader.getSDiv(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(sdiv_inst.lhs);
+				const Type arg_type = stack_frame.reader.getExprType(sdiv_inst.lhs);
 				const unsigned num_bits = unsigned(this->engine.module.numBytes(arg_type) * 8);
 
 				const core::GenericInt lhs = this->get_expr(sdiv_inst.lhs, stack_frame).getInt(num_bits);
@@ -1579,9 +1612,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::UDIV: {
-				const UDiv& udiv_inst = stack_frame.reader_agent.getUDiv(expr);
+				const UDiv& udiv_inst = stack_frame.reader.getUDiv(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(udiv_inst.lhs);
+				const Type arg_type = stack_frame.reader.getExprType(udiv_inst.lhs);
 				const unsigned num_bits = unsigned(this->engine.module.numBytes(arg_type) * 8);
 
 				const core::GenericInt lhs = this->get_expr(udiv_inst.lhs, stack_frame).getInt(num_bits);
@@ -1591,9 +1624,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::FDIV: {
-				const FDiv& fdiv_inst = stack_frame.reader_agent.getFDiv(expr);
+				const FDiv& fdiv_inst = stack_frame.reader.getFDiv(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(fdiv_inst.lhs);
+				const Type arg_type = stack_frame.reader.getExprType(fdiv_inst.lhs);
 
 				const core::GenericFloat lhs =
 					generic_value_to_float(this->get_expr(fdiv_inst.lhs, stack_frame), arg_type);
@@ -1604,9 +1637,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::SREM: {
-				const SRem& srem_inst = stack_frame.reader_agent.getSRem(expr);
+				const SRem& srem_inst = stack_frame.reader.getSRem(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(srem_inst.lhs);
+				const Type arg_type = stack_frame.reader.getExprType(srem_inst.lhs);
 				const unsigned num_bits = unsigned(this->engine.module.numBytes(arg_type) * 8);
 
 				const core::GenericInt lhs = this->get_expr(srem_inst.lhs, stack_frame).getInt(num_bits);
@@ -1616,9 +1649,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::UREM: {
-				const URem& urem_inst = stack_frame.reader_agent.getURem(expr);
+				const URem& urem_inst = stack_frame.reader.getURem(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(urem_inst.lhs);
+				const Type arg_type = stack_frame.reader.getExprType(urem_inst.lhs);
 				const unsigned num_bits = unsigned(this->engine.module.numBytes(arg_type) * 8);
 
 				const core::GenericInt lhs = this->get_expr(urem_inst.lhs, stack_frame).getInt(num_bits);
@@ -1628,9 +1661,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::FREM: {
-				const FRem& frem_inst = stack_frame.reader_agent.getFRem(expr);
+				const FRem& frem_inst = stack_frame.reader.getFRem(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(frem_inst.lhs);
+				const Type arg_type = stack_frame.reader.getExprType(frem_inst.lhs);
 
 				const core::GenericFloat lhs =
 					generic_value_to_float(this->get_expr(frem_inst.lhs, stack_frame), arg_type);
@@ -1641,9 +1674,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::FNEG: {
-				const FNeg& fneg_inst = stack_frame.reader_agent.getFNeg(expr);
+				const FNeg& fneg_inst = stack_frame.reader.getFNeg(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(fneg_inst.rhs);
+				const Type arg_type = stack_frame.reader.getExprType(fneg_inst.rhs);
 
 				const core::GenericFloat rhs =
 					generic_value_to_float(this->get_expr(fneg_inst.rhs, stack_frame), arg_type);
@@ -1652,9 +1685,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::IEQ: {
-				const IEq& ieq_inst = stack_frame.reader_agent.getIEq(expr);
+				const IEq& ieq_inst = stack_frame.reader.getIEq(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(ieq_inst.lhs);
+				const Type arg_type = stack_frame.reader.getExprType(ieq_inst.lhs);
 				const unsigned num_bits = unsigned(this->engine.module.numBytes(arg_type) * 8);
 
 				const core::GenericInt lhs = this->get_expr(ieq_inst.lhs, stack_frame).getInt(num_bits);
@@ -1664,9 +1697,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::FEQ: {
-				const FEq& feq_inst = stack_frame.reader_agent.getFEq(expr);
+				const FEq& feq_inst = stack_frame.reader.getFEq(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(feq_inst.lhs);
+				const Type arg_type = stack_frame.reader.getExprType(feq_inst.lhs);
 
 				const core::GenericFloat lhs =
 					generic_value_to_float(this->get_expr(feq_inst.lhs, stack_frame), arg_type);
@@ -1677,9 +1710,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::INEQ: {
-				const INeq& ineq_inst = stack_frame.reader_agent.getINeq(expr);
+				const INeq& ineq_inst = stack_frame.reader.getINeq(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(ineq_inst.lhs);
+				const Type arg_type = stack_frame.reader.getExprType(ineq_inst.lhs);
 				const unsigned num_bits = unsigned(this->engine.module.numBytes(arg_type) * 8);
 
 				const core::GenericInt lhs = this->get_expr(ineq_inst.lhs, stack_frame).getInt(num_bits);
@@ -1689,9 +1722,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::FNEQ: {
-				const FNeq& fneq_inst = stack_frame.reader_agent.getFNeq(expr);
+				const FNeq& fneq_inst = stack_frame.reader.getFNeq(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(fneq_inst.lhs);
+				const Type arg_type = stack_frame.reader.getExprType(fneq_inst.lhs);
 
 				const core::GenericFloat lhs =
 					generic_value_to_float(this->get_expr(fneq_inst.lhs, stack_frame), arg_type);
@@ -1702,9 +1735,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::SLT: {
-				const SLT& slt_inst = stack_frame.reader_agent.getSLT(expr);
+				const SLT& slt_inst = stack_frame.reader.getSLT(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(slt_inst.lhs);
+				const Type arg_type = stack_frame.reader.getExprType(slt_inst.lhs);
 				const unsigned num_bits = unsigned(this->engine.module.numBytes(arg_type) * 8);
 
 				const core::GenericInt lhs = this->get_expr(slt_inst.lhs, stack_frame).getInt(num_bits);
@@ -1714,9 +1747,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::ULT: {
-				const ULT& ult_inst = stack_frame.reader_agent.getULT(expr);
+				const ULT& ult_inst = stack_frame.reader.getULT(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(ult_inst.lhs);
+				const Type arg_type = stack_frame.reader.getExprType(ult_inst.lhs);
 				const unsigned num_bits = unsigned(this->engine.module.numBytes(arg_type) * 8);
 
 				const core::GenericInt lhs = this->get_expr(ult_inst.lhs, stack_frame).getInt(num_bits);
@@ -1726,9 +1759,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::FLT: {
-				const FLT& flt_inst = stack_frame.reader_agent.getFLT(expr);
+				const FLT& flt_inst = stack_frame.reader.getFLT(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(flt_inst.lhs);
+				const Type arg_type = stack_frame.reader.getExprType(flt_inst.lhs);
 
 				const core::GenericFloat lhs =
 					generic_value_to_float(this->get_expr(flt_inst.lhs, stack_frame), arg_type);
@@ -1739,9 +1772,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::SLTE: {
-				const SLTE& slte_inst = stack_frame.reader_agent.getSLTE(expr);
+				const SLTE& slte_inst = stack_frame.reader.getSLTE(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(slte_inst.lhs);
+				const Type arg_type = stack_frame.reader.getExprType(slte_inst.lhs);
 				const unsigned num_bits = unsigned(this->engine.module.numBytes(arg_type) * 8);
 
 				const core::GenericInt lhs = this->get_expr(slte_inst.lhs, stack_frame).getInt(num_bits);
@@ -1751,9 +1784,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::ULTE: {
-				const ULTE& ulte_inst = stack_frame.reader_agent.getULTE(expr);
+				const ULTE& ulte_inst = stack_frame.reader.getULTE(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(ulte_inst.lhs);
+				const Type arg_type = stack_frame.reader.getExprType(ulte_inst.lhs);
 				const unsigned num_bits = unsigned(this->engine.module.numBytes(arg_type) * 8);
 
 				const core::GenericInt lhs = this->get_expr(ulte_inst.lhs, stack_frame).getInt(num_bits);
@@ -1763,9 +1796,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::FLTE: {
-				const FLTE& flt_inst = stack_frame.reader_agent.getFLTE(expr);
+				const FLTE& flt_inst = stack_frame.reader.getFLTE(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(flt_inst.lhs);
+				const Type arg_type = stack_frame.reader.getExprType(flt_inst.lhs);
 
 				const core::GenericFloat lhs =
 					generic_value_to_float(this->get_expr(flt_inst.lhs, stack_frame), arg_type);
@@ -1776,9 +1809,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::SGT: {
-				const SGT& sgt_inst = stack_frame.reader_agent.getSGT(expr);
+				const SGT& sgt_inst = stack_frame.reader.getSGT(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(sgt_inst.lhs);
+				const Type arg_type = stack_frame.reader.getExprType(sgt_inst.lhs);
 				const unsigned num_bits = unsigned(this->engine.module.numBytes(arg_type) * 8);
 
 				const core::GenericInt lhs = this->get_expr(sgt_inst.lhs, stack_frame).getInt(num_bits);
@@ -1788,9 +1821,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::UGT: {
-				const UGT& ugt_inst = stack_frame.reader_agent.getUGT(expr);
+				const UGT& ugt_inst = stack_frame.reader.getUGT(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(ugt_inst.lhs);
+				const Type arg_type = stack_frame.reader.getExprType(ugt_inst.lhs);
 				const unsigned num_bits = unsigned(this->engine.module.numBytes(arg_type) * 8);
 
 				const core::GenericInt lhs = this->get_expr(ugt_inst.lhs, stack_frame).getInt(num_bits);
@@ -1800,9 +1833,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::FGT: {
-				const FGT& fgt_inst = stack_frame.reader_agent.getFGT(expr);
+				const FGT& fgt_inst = stack_frame.reader.getFGT(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(fgt_inst.lhs);
+				const Type arg_type = stack_frame.reader.getExprType(fgt_inst.lhs);
 
 				const core::GenericFloat lhs =
 					generic_value_to_float(this->get_expr(fgt_inst.lhs, stack_frame), arg_type);
@@ -1813,9 +1846,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::SGTE: {
-				const SGTE& sgte_inst = stack_frame.reader_agent.getSGTE(expr);
+				const SGTE& sgte_inst = stack_frame.reader.getSGTE(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(sgte_inst.lhs);
+				const Type arg_type = stack_frame.reader.getExprType(sgte_inst.lhs);
 				const unsigned num_bits = unsigned(this->engine.module.numBytes(arg_type) * 8);
 
 				const core::GenericInt lhs = this->get_expr(sgte_inst.lhs, stack_frame).getInt(num_bits);
@@ -1825,9 +1858,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::UGTE: {
-				const UGTE& ugte_inst = stack_frame.reader_agent.getUGTE(expr);
+				const UGTE& ugte_inst = stack_frame.reader.getUGTE(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(ugte_inst.lhs);
+				const Type arg_type = stack_frame.reader.getExprType(ugte_inst.lhs);
 				const unsigned num_bits = unsigned(this->engine.module.numBytes(arg_type) * 8);
 
 				const core::GenericInt lhs = this->get_expr(ugte_inst.lhs, stack_frame).getInt(num_bits);
@@ -1837,9 +1870,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::FGTE: {
-				const FGTE& fgt_inst = stack_frame.reader_agent.getFGTE(expr);
+				const FGTE& fgt_inst = stack_frame.reader.getFGTE(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(fgt_inst.lhs);
+				const Type arg_type = stack_frame.reader.getExprType(fgt_inst.lhs);
 
 				const core::GenericFloat lhs =
 					generic_value_to_float(this->get_expr(fgt_inst.lhs, stack_frame), arg_type);
@@ -1850,9 +1883,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::AND: {
-				const And& and_inst = stack_frame.reader_agent.getAnd(expr);
+				const And& and_inst = stack_frame.reader.getAnd(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(and_inst.lhs);
+				const Type arg_type = stack_frame.reader.getExprType(and_inst.lhs);
 				const unsigned num_bits = unsigned(this->engine.module.numBytes(arg_type) * 8);
 
 				const core::GenericInt lhs = this->get_expr(and_inst.lhs, stack_frame).getInt(num_bits);
@@ -1862,9 +1895,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::OR: {
-				const Or& or_inst = stack_frame.reader_agent.getOr(expr);
+				const Or& or_inst = stack_frame.reader.getOr(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(or_inst.lhs);
+				const Type arg_type = stack_frame.reader.getExprType(or_inst.lhs);
 				const unsigned num_bits = unsigned(this->engine.module.numBytes(arg_type) * 8);
 
 				const core::GenericInt lhs = this->get_expr(or_inst.lhs, stack_frame).getInt(num_bits);
@@ -1874,9 +1907,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::XOR: {
-				const Xor& xor_inst = stack_frame.reader_agent.getXor(expr);
+				const Xor& xor_inst = stack_frame.reader.getXor(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(xor_inst.lhs);
+				const Type arg_type = stack_frame.reader.getExprType(xor_inst.lhs);
 				const unsigned num_bits = unsigned(this->engine.module.numBytes(arg_type) * 8);
 
 				const core::GenericInt lhs = this->get_expr(xor_inst.lhs, stack_frame).getInt(num_bits);
@@ -1886,9 +1919,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::SHL: {
-				const SHL& shl_inst = stack_frame.reader_agent.getSHL(expr);
+				const SHL& shl_inst = stack_frame.reader.getSHL(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(shl_inst.lhs);
+				const Type arg_type = stack_frame.reader.getExprType(shl_inst.lhs);
 				const unsigned num_bits = unsigned(this->engine.module.numBytes(arg_type) * 8);
 
 				const core::GenericInt lhs = this->get_expr(shl_inst.lhs, stack_frame).getInt(num_bits);
@@ -1935,9 +1968,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::SSHL_SAT: {
-				const SSHLSat& sshl_sat_inst = stack_frame.reader_agent.getSSHLSat(expr);
+				const SSHLSat& sshl_sat_inst = stack_frame.reader.getSSHLSat(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(sshl_sat_inst.lhs);
+				const Type arg_type = stack_frame.reader.getExprType(sshl_sat_inst.lhs);
 				const unsigned num_bits = unsigned(this->engine.module.numBytes(arg_type) * 8);
 
 				const core::GenericInt lhs = this->get_expr(sshl_sat_inst.lhs, stack_frame).getInt(num_bits);
@@ -1947,9 +1980,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::USHL_SAT: {
-				const USHLSat& ushl_sat_inst = stack_frame.reader_agent.getUSHLSat(expr);
+				const USHLSat& ushl_sat_inst = stack_frame.reader.getUSHLSat(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(ushl_sat_inst.lhs);
+				const Type arg_type = stack_frame.reader.getExprType(ushl_sat_inst.lhs);
 				const unsigned num_bits = unsigned(this->engine.module.numBytes(arg_type) * 8);
 
 				const core::GenericInt lhs = this->get_expr(ushl_sat_inst.lhs, stack_frame).getInt(num_bits);
@@ -1959,9 +1992,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::SSHR: {
-				const SSHR& sshr_inst = stack_frame.reader_agent.getSSHR(expr);
+				const SSHR& sshr_inst = stack_frame.reader.getSSHR(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(sshr_inst.lhs);
+				const Type arg_type = stack_frame.reader.getExprType(sshr_inst.lhs);
 				const unsigned num_bits = unsigned(this->engine.module.numBytes(arg_type) * 8);
 
 				const core::GenericInt lhs = this->get_expr(sshr_inst.lhs, stack_frame).getInt(num_bits);
@@ -1977,9 +2010,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::USHR: {
-				const USHR& ushr_inst = stack_frame.reader_agent.getUSHR(expr);
+				const USHR& ushr_inst = stack_frame.reader.getUSHR(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(ushr_inst.lhs);
+				const Type arg_type = stack_frame.reader.getExprType(ushr_inst.lhs);
 				const unsigned num_bits = unsigned(this->engine.module.numBytes(arg_type) * 8);
 
 				const core::GenericInt lhs = this->get_expr(ushr_inst.lhs, stack_frame).getInt(num_bits);
@@ -1995,9 +2028,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::BIT_REVERSE: {
-				const BitReverse& bit_reverse_inst = stack_frame.reader_agent.getBitReverse(expr);
+				const BitReverse& bit_reverse_inst = stack_frame.reader.getBitReverse(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(bit_reverse_inst.arg);
+				const Type arg_type = stack_frame.reader.getExprType(bit_reverse_inst.arg);
 				const unsigned num_bits = unsigned(this->engine.module.numBytes(arg_type) * 8);
 
 				const core::GenericInt arg = this->get_expr(bit_reverse_inst.arg, stack_frame).getInt(num_bits);
@@ -2006,9 +2039,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::BYTE_SWAP: {
-				const ByteSwap& byte_swap_inst = stack_frame.reader_agent.getByteSwap(expr);
+				const ByteSwap& byte_swap_inst = stack_frame.reader.getByteSwap(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(byte_swap_inst.arg);
+				const Type arg_type = stack_frame.reader.getExprType(byte_swap_inst.arg);
 				const unsigned num_bytes = unsigned(this->engine.module.numBytes(arg_type) * 8);
 
 				const core::GenericInt arg = this->get_expr(byte_swap_inst.arg, stack_frame).getInt(num_bytes);
@@ -2017,9 +2050,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::CTPOP: {
-				const CtPop& ctpop_inst = stack_frame.reader_agent.getCtPop(expr);
+				const CtPop& ctpop_inst = stack_frame.reader.getCtPop(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(ctpop_inst.arg);
+				const Type arg_type = stack_frame.reader.getExprType(ctpop_inst.arg);
 				const unsigned num_bits = unsigned(this->engine.module.numBytes(arg_type) * 8);
 
 				const core::GenericInt arg = this->get_expr(ctpop_inst.arg, stack_frame).getInt(num_bits);
@@ -2028,9 +2061,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::CTLZ: {
-				const CTLZ& ctlz_inst = stack_frame.reader_agent.getCTLZ(expr);
+				const CTLZ& ctlz_inst = stack_frame.reader.getCTLZ(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(ctlz_inst.arg);
+				const Type arg_type = stack_frame.reader.getExprType(ctlz_inst.arg);
 				const unsigned num_bits = unsigned(this->engine.module.numBytes(arg_type) * 8);
 
 				const core::GenericInt arg = this->get_expr(ctlz_inst.arg, stack_frame).getInt(num_bits);
@@ -2039,9 +2072,9 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::CTTZ: {
-				const CTTZ& cttz_inst = stack_frame.reader_agent.getCTTZ(expr);
+				const CTTZ& cttz_inst = stack_frame.reader.getCTTZ(expr);
 
-				const Type arg_type = stack_frame.reader_agent.getExprType(cttz_inst.arg);
+				const Type arg_type = stack_frame.reader.getExprType(cttz_inst.arg);
 				const unsigned num_bits = unsigned(this->engine.module.numBytes(arg_type) * 8);
 
 				const core::GenericInt arg = this->get_expr(cttz_inst.arg, stack_frame).getInt(num_bits);
@@ -2050,7 +2083,7 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::CMPXCHG: {
-				const CmpXchg& cmpxchg = stack_frame.reader_agent.getCmpXchg(expr);
+				const CmpXchg& cmpxchg = stack_frame.reader.getCmpXchg(expr);
 
 				evo::Result<std::byte*> target_ptr = this->get_expr_ptr(cmpxchg.target, stack_frame);
 				if(target_ptr.isError()){
@@ -2058,7 +2091,7 @@ namespace pcit::pir{
 					break;
 				}
 
-				const Type expected_type = stack_frame.reader_agent.getExprType(cmpxchg.expected);
+				const Type expected_type = stack_frame.reader.getExprType(cmpxchg.expected);
 				const unsigned num_bytes = unsigned(this->engine.module.numBytes(expected_type));
 
 				const core::GenericValue& generic_expected = this->get_expr(cmpxchg.expected, stack_frame);
@@ -2136,7 +2169,7 @@ namespace pcit::pir{
 			case Expr::Kind::CMPXCHG_SUCCEEDED: evo::debugFatalBreak("Not a valid stmt");
 
 			case Expr::Kind::ATOMIC_RMW: {
-				const AtomicRMW& atomic_rmw = stack_frame.reader_agent.getAtomicRMW(expr);
+				const AtomicRMW& atomic_rmw = stack_frame.reader.getAtomicRMW(expr);
 
 				evo::Result<std::byte*> target_ptr = this->get_expr_ptr(atomic_rmw.target, stack_frame);
 				if(target_ptr.isError()){
@@ -2144,7 +2177,7 @@ namespace pcit::pir{
 					break;
 				}
 
-				const Type value_type = stack_frame.reader_agent.getExprType(atomic_rmw.value);
+				const Type value_type = stack_frame.reader.getExprType(atomic_rmw.value);
 				const unsigned num_bytes = unsigned(this->engine.module.numBytes(value_type));
 
 				const core::GenericValue& generic_value = this->get_expr(atomic_rmw.value, stack_frame);
@@ -2439,7 +2472,7 @@ namespace pcit::pir{
 		switch(expr.kind()){
 			case Expr::Kind::GLOBAL_VALUE: {
 				std::byte* global_ptr = this->engine.get_or_create_lowered_global_value(
-					stack_frame.reader_agent.getGlobalValue(expr)
+					stack_frame.reader.getGlobalValue(expr)
 				).writableDataRange().data();
 				return &stack_frame.registers.emplace(expr, core::GenericValue::createPtr(global_ptr)).first->second;
 			} break;
@@ -2454,24 +2487,24 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::NUMBER: {
-				const Number& number = stack_frame.reader_agent.getNumber(expr);
+				const Number& number = stack_frame.reader.getNumber(expr);
 				return &stack_frame.registers.emplace(expr, number.asGenericValue()).first->second;
 			} break;
 
 			case Expr::Kind::BOOLEAN: {
 				return &stack_frame.registers.emplace(
-					expr, core::GenericValue(stack_frame.reader_agent.getBoolean(expr))
+					expr, core::GenericValue(stack_frame.reader.getBoolean(expr))
 				).first->second;
 			} break;
 
 			case Expr::Kind::BOOLEAN32: {
 				return &stack_frame.registers.emplace(
-					expr, core::GenericValue(stack_frame.reader_agent.getBoolean32(expr))
+					expr, core::GenericValue(stack_frame.reader.getBoolean32(expr))
 				).first->second;
 			} break;
 
 			case Expr::Kind::RAW_PTR_VALUE: {
-				const RawPtrValue& raw_ptr_value = stack_frame.reader_agent.getRawPtrValue(expr);
+				const RawPtrValue& raw_ptr_value = stack_frame.reader.getRawPtrValue(expr);
 				return &stack_frame.registers.emplace(expr, raw_ptr_value.value).first->second;
 			} break;
 
@@ -2481,9 +2514,9 @@ namespace pcit::pir{
 
 
 			case Expr::Kind::PARAM_EXPR: {
-				const Type param_type = stack_frame.reader_agent.getExprType(expr);
+				const Type param_type = stack_frame.reader.getExprType(expr);
 
-				const ParamExpr& param_expr = stack_frame.reader_agent.getParamExpr(expr);
+				const ParamExpr& param_expr = stack_frame.reader.getParamExpr(expr);
 
 				std::byte* param_ptr = static_cast<std::byte*>(stack_frame.params[param_expr.index]);
 
@@ -2503,7 +2536,7 @@ namespace pcit::pir{
 			} break;
 
 			case Expr::Kind::ALLOCA: {
-				const Alloca& alloca_expr = stack_frame.reader_agent.getAlloca(expr);
+				const Alloca& alloca_expr = stack_frame.reader.getAlloca(expr);
 
 				const size_t offset = stack_frame.alloca_offsets.at(&alloca_expr);
 				const std::byte* alloca_ptr = &stack_frame.alloca_buffer[offset];
@@ -2522,18 +2555,18 @@ namespace pcit::pir{
 	auto ExecutionEngineExecutor::get_expr_ptr(Expr expr, StackFrame& stack_frame) -> evo::Result<std::byte*> {
 		switch(expr.kind()){
 			case Expr::Kind::PARAM_EXPR: {
-				const ParamExpr& param_expr = stack_frame.reader_agent.getParamExpr(expr);
+				const ParamExpr& param_expr = stack_frame.reader.getParamExpr(expr);
 				return stack_frame.params[param_expr.index];
 			} break;
 
 			case Expr::Kind::GLOBAL_VALUE: {
 				return this->engine.get_or_create_lowered_global_value(
-					stack_frame.reader_agent.getGlobalValue(expr)
+					stack_frame.reader.getGlobalValue(expr)
 				).writableDataRange().data();
 			} break;
 
 			case Expr::Kind::ALLOCA: {
-				const Alloca& alloca_info = stack_frame.reader_agent.getAlloca(expr);
+				const Alloca& alloca_info = stack_frame.reader.getAlloca(expr);
 
 				const size_t offset = stack_frame.alloca_offsets.at(&alloca_info);
 
@@ -2567,7 +2600,7 @@ namespace pcit::pir{
 	auto ExecutionEngineExecutor::setup_allocas(StackFrame& stack_frame) -> void {
 		size_t total_allocas_size = 0;
 
-		for(const Alloca& alloca_info : stack_frame.reader_agent.getTargetFunction().getAllocasRange()){
+		for(const Alloca& alloca_info : stack_frame.reader.getTargetFunction().getAllocasRange()){
 			const size_t alloca_num_bytes = this->engine.module.numBytes(alloca_info.type);
 
 			stack_frame.alloca_offsets.emplace(&alloca_info, total_allocas_size);

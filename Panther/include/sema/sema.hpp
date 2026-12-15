@@ -248,6 +248,16 @@ namespace pcit::panther::sema{
 	};
 
 
+	struct TryElseInterfaceExpr{
+		using ID = TryElseInterfaceExprID;
+
+		Expr attempt;
+		StmtBlock elseBlock{};
+		evo::SmallVector<ExceptParamID> exceptParams;
+		Location location;
+	};
+
+
 	struct TryCatchExpr{
 		using ID = TryCatchExprID;
 

@@ -44,16 +44,21 @@ namespace pcit::pir{
 					INVALID_CODE,
 					ASSEMBLY,
 				};
+
+				struct StackFrame{
+					Function::ID funcID;
+					std::optional<meta::SourceLocation> sourceLocation;
+				};
 				
 				Code code;
-				evo::SmallVector<Function::ID> stackTrace;
+				evo::SmallVector<StackFrame> stackTrace;
 			};
 
 			struct StackFrame{
 				Function::ID func_id;
 				BasicBlock::ID current_basic_block_id;
 
-				InstrReader reader_agent;
+				InstrReader reader;
 				const BasicBlock* current_basic_block;
 
 				size_t instruction_index = 0;

@@ -10,6 +10,7 @@
 #include "../include/ExecutionEngineDebuggerInterface.hpp"
 
 #include "./ExecutionEngineExecutor.hpp"
+#include "../include/ExecutionEngine.hpp"
 
 
 #if defined(EVO_COMPILER_MSVC)
@@ -38,7 +39,6 @@ namespace pcit::pir{
 		}
 
 		this->executor.last_error.reset();
-		// this->executor.stack_frames.back().instruction_index += 1;
 		return this->executor.run_function_impl();
 	}
 
@@ -48,7 +48,6 @@ namespace pcit::pir{
 		}
 
 		this->executor.last_error.reset();
-		// this->executor.stack_frames.back().instruction_index += 1;
 		return this->executor.run_step();
 	}
 
@@ -56,11 +55,27 @@ namespace pcit::pir{
 
 
 	
-	auto ExecutionEngineDebuggerInterface::getStackTrace() const -> evo::SmallVector<pir::Function::ID> {
-		auto stack_trace = evo::SmallVector<Function::ID>();
+	auto ExecutionEngineDebuggerInterface::getStackTrace() const -> evo::SmallVector<StackFrame> {
+		auto stack_trace = evo::SmallVector<StackFrame>();
 
 		for(const ExecutionEngineExecutor::StackFrame& stack_frame : this->executor.stack_frames){
-			stack_trace.emplace_back(stack_frame.func_id);
+			const Expr& current_expr = (*stack_frame.current_basic_block)[stack_frame.instruction_index - 1];
+
+			auto location = std::optional<meta::SourceLocation>();
+			switch(current_expr.kind()){
+				break; case Expr::Kind::CALL:
+					location = stack_frame.reader.getCall(current_expr).sourceLocation;
+
+				break; case Expr::Kind::CALL_VOID:
+					location = stack_frame.reader.getCallVoid(current_expr).sourceLocation;
+
+				break; case Expr::Kind::CALL_NO_RETURN:
+					location = stack_frame.reader.getCallNoReturn(current_expr).sourceLocation;
+
+				break; default: break;
+			}
+
+			stack_trace.emplace_back(stack_frame.func_id, location);
 		}
 
 		return stack_trace;

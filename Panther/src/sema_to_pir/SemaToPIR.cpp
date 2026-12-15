@@ -4190,6 +4190,9 @@ namespace pcit::panther{
 			case sema::Expr::Kind::TRY_ELSE_EXPR:
 				return this->get_expr_impl_try_else_expr<MODE>(expr, store_locations);
 
+			case sema::Expr::Kind::TRY_ELSE_INTERFACE_EXPR:
+				return this->get_expr_impl_try_else_interface_expr<MODE>(expr, store_locations);
+
 			case sema::Expr::Kind::TRY_CATCH_EXPR:
 				return this->get_expr_impl_try_catch_expr<MODE>(expr, store_locations);
 
@@ -7830,6 +7833,199 @@ namespace pcit::panther{
 	}
 
 
+
+	template<SemaToPIR::GetExprMode MODE>
+	auto SemaToPIR::get_expr_impl_try_else_interface_expr(sema::Expr expr, evo::ArrayProxy<pir::Expr> store_locations)
+	-> std::optional<pir::Expr> {
+		const sema::TryElseInterfaceExpr& try_else_interface_expr =
+			this->context.getSemaBuffer().getTryElseInterfaceExpr(expr.tryElseInterfaceExprID());
+		
+		const sema::InterfaceCall& attempt_func_interface_call =
+			this->context.getSemaBuffer().getInterfaceCall(try_else_interface_expr.attempt.interfaceCallID());
+
+
+		const auto ssl = this->create_scoped_source_location(try_else_interface_expr.location);
+
+
+		///////////////////////////////////
+		// create target func type
+
+		const BaseType::Function& target_func_type =
+			this->context.getTypeManager().getFunction(attempt_func_interface_call.funcTypeID);
+
+		auto param_types = evo::SmallVector<pir::Type>();
+		for(const BaseType::Function::Param& param : target_func_type.params){
+			if(this->is_param_copy(param, target_func_type.isMethod && param_types.empty())){
+				param_types.emplace_back(this->get_type<false, false>(param.typeID).type);
+			}else{
+				param_types.emplace_back(this->module.createPtrType());
+			}
+		}
+		for(size_t i = 0; i < target_func_type.returnTypes.size(); i+=1){
+			param_types.emplace_back(this->module.createPtrType());
+		}
+		if(target_func_type.hasErrorReturnValue()){
+			param_types.emplace_back(this->module.createPtrType());
+		}
+
+
+		const pir::Type func_pir_type = this->module.getOrCreateFunctionType(
+			std::move(param_types), pir::CallingConvention::FAST, this->module.createBoolType()
+		);
+
+
+		///////////////////////////////////
+		// get func pointer
+
+		const pir::Expr target_interface_ptr = this->get_expr_pointer(attempt_func_interface_call.value);
+		const pir::Type interface_ptr_type = this->data.getInterfacePtrType(this->module).pir_type;
+
+
+		const pir::Expr vtable_ptr = this->handler.createCalcPtr(
+			target_interface_ptr,
+			interface_ptr_type,
+			evo::SmallVector<pir::CalcPtr::Index>{0, 1},
+			this->name(".VTABLE.PTR")
+		);
+		const pir::Expr vtable = this->handler.createLoad(
+			vtable_ptr, this->module.createPtrType(), this->name(".VTABLE")
+		);
+
+		const pir::Expr target_func = [&]() -> pir::Expr {
+			const BaseType::Interface& interface_type = this->context.getTypeManager().getInterface(
+				attempt_func_interface_call.interfaceID
+			);
+
+			if(interface_type.methods.size() == 1){
+				return vtable;
+
+			}else{
+				const pir::Expr target_func_ptr = this->handler.createCalcPtr(
+					vtable,
+					this->module.createPtrType(),
+					evo::SmallVector<pir::CalcPtr::Index>{attempt_func_interface_call.vtableFuncIndex},
+					this->name(".VTABLE.FUNC.PTR")
+				);
+				return this->handler.createLoad(
+					target_func_ptr, this->module.createPtrType(), this->name(".VTABLE.FUNC")
+				);
+			}
+		}();
+
+
+		///////////////////////////////////
+		// make call
+
+		auto args = evo::SmallVector<pir::Expr>();
+		for(size_t i = 0; const sema::Expr& arg : attempt_func_interface_call.args){
+			EVO_DEFER([&](){ i += 1; });
+
+			if(this->is_param_copy(target_func_type.params[i], target_func_type.isMethod && i == 0)){
+				args.emplace_back(this->get_expr_register(arg));
+			}else{
+				args.emplace_back(this->get_expr_pointer(arg));
+			}
+		}
+
+
+		auto single_return_address = std::optional<pir::Expr>();
+
+		if constexpr(MODE == GetExprMode::STORE){
+			for(pir::Expr store_location : store_locations){
+				args.emplace_back(store_location);
+			}
+			
+		}else{
+			single_return_address = this->handler.createAlloca(
+				this->get_type<false, false>(target_func_type.returnTypes[0]).type
+			);
+			args.emplace_back(*single_return_address);
+		}
+
+
+		if(target_func_type.errorTypes[0].isVoid() == false){
+			if(target_func_type.hasNamedReturns){
+				const Data::InterfaceInfo& interface_info =
+					this->data.get_interface(attempt_func_interface_call.interfaceID);
+
+				const pir::Type error_return_type = *interface_info.error_return_types[
+					attempt_func_interface_call.vtableFuncIndex
+				];
+
+				const pir::Expr error_value =
+					this->handler.createAlloca(error_return_type, this->name("ERR.ALLOCA"));
+
+				for(const sema::ExceptParam::ID except_param_id : try_else_interface_expr.exceptParams){
+					const sema::ExceptParam& except_param =
+						this->context.getSemaBuffer().getExceptParam(except_param_id);
+
+					const pir::Expr except_param_pir_expr = this->handler.createCalcPtr(
+						error_value,
+						error_return_type,
+						evo::SmallVector<pir::CalcPtr::Index>{
+							pir::CalcPtr::Index(0), pir::CalcPtr::Index(except_param.index)
+						},
+						this->name(
+							"EXCEPT_PARAM.{}",
+							this->current_source->getTokenBuffer()[
+								this->context.getSemaBuffer().getExceptParam(except_param_id).ident
+							].getString()
+						)
+					);
+					
+					this->local_func_exprs.emplace(sema::Expr(except_param_id), except_param_pir_expr);
+				}
+
+				args.emplace_back(error_value);
+				
+			}else{
+				const pir::Type error_return_type =
+					this->get_type<false, false>(target_func_type.errorTypes[0]).type;
+
+				const pir::Expr error_value = this->handler.createAlloca(error_return_type, this->name("ERR.ALLOCA"));
+
+				this->local_func_exprs.emplace(sema::Expr(try_else_interface_expr.exceptParams[0]), error_value);
+
+				args.emplace_back(error_value);
+			}
+		}
+
+
+		const pir::Expr err_occurred = this->handler.createCall(
+			target_func, func_pir_type, std::move(args), this->name(".TRY.ERRORED")
+		);
+
+		
+		const pir::BasicBlock::ID if_error_block = this->handler.createBasicBlock(this->name("TRY.ERROR"));
+		const pir::BasicBlock::ID end_block = this->handler.createBasicBlock(this->name("TRY.END"));
+
+		this->handler.createBranch(err_occurred, if_error_block, end_block);
+
+		this->handler.setTargetBasicBlock(if_error_block);
+		this->push_scope_level();
+		for(const sema::Stmt& block_stmt : try_else_interface_expr.elseBlock){
+			this->lower_stmt(block_stmt);
+		}
+		this->pop_scope_level();
+
+		this->handler.setTargetBasicBlock(end_block);
+
+		if constexpr(MODE == GetExprMode::REGISTER){
+			const pir::Type return_type = this->get_type<false, false>(target_func_type.returnTypes[0]).type;
+			return this->handler.createLoad(*single_return_address, return_type);
+
+		}else if constexpr(MODE == GetExprMode::POINTER){
+			return *single_return_address;
+			
+		}else if constexpr(MODE == GetExprMode::STORE){
+			return std::nullopt;
+
+		}else{
+			return std::nullopt;
+		}
+	}
+
+
 	template<SemaToPIR::GetExprMode MODE>
 	auto SemaToPIR::get_expr_impl_try_catch_expr(sema::Expr expr, evo::ArrayProxy<pir::Expr> store_locations)
 	-> std::optional<pir::Expr> {
@@ -8198,6 +8394,7 @@ namespace pcit::panther{
 		const pir::Expr target_interface_ptr = this->get_expr_pointer(attempt_func_interface_call.value);
 		const pir::Type interface_ptr_type = this->data.getInterfacePtrType(this->module).pir_type;
 
+
 		const pir::Expr vtable_ptr = this->handler.createCalcPtr(
 			target_interface_ptr,
 			interface_ptr_type,
@@ -8208,15 +8405,26 @@ namespace pcit::panther{
 			vtable_ptr, this->module.createPtrType(), this->name(".VTABLE")
 		);
 
-		const pir::Expr target_func_ptr = this->handler.createCalcPtr(
-			vtable,
-			this->module.createPtrType(),
-			evo::SmallVector<pir::CalcPtr::Index>{attempt_func_interface_call.vtableFuncIndex},
-			this->name(".VTABLE.FUNC.PTR")
-		);
-		const pir::Expr target_func = this->handler.createLoad(
-			target_func_ptr, this->module.createPtrType(), this->name(".VTABLE.FUNC")
-		);
+		const pir::Expr target_func = [&]() -> pir::Expr {
+			const BaseType::Interface& interface_type = this->context.getTypeManager().getInterface(
+				attempt_func_interface_call.interfaceID
+			);
+
+			if(interface_type.methods.size() == 1){
+				return vtable;
+
+			}else{
+				const pir::Expr target_func_ptr = this->handler.createCalcPtr(
+					vtable,
+					this->module.createPtrType(),
+					evo::SmallVector<pir::CalcPtr::Index>{attempt_func_interface_call.vtableFuncIndex},
+					this->name(".VTABLE.FUNC.PTR")
+				);
+				return this->handler.createLoad(
+					target_func_ptr, this->module.createPtrType(), this->name(".VTABLE.FUNC")
+				);
+			}
+		}();
 
 
 		///////////////////////////////////
@@ -14717,27 +14925,28 @@ namespace pcit::panther{
 				return this->get_global_var_value(global_var.value.as<sema::Expr>());
 			} break;
 
-			case sema::Expr::Kind::MODULE_IDENT:             case sema::Expr::Kind::INTRINSIC_FUNC:
+			case sema::Expr::Kind::MODULE_IDENT:               case sema::Expr::Kind::INTRINSIC_FUNC:
 			case sema::Expr::Kind::TEMPLATED_INTRINSIC_FUNC_INSTANTIATION:
-			case sema::Expr::Kind::COPY:                     case sema::Expr::Kind::MOVE:
-			case sema::Expr::Kind::FORWARD:                  case sema::Expr::Kind::FUNC_CALL:
-			case sema::Expr::Kind::ASM:                      case sema::Expr::Kind::FUNC_PTR:
-			case sema::Expr::Kind::OPTIONAL_NULL_CHECK:      case sema::Expr::Kind::OPTIONAL_EXTRACT:
-			case sema::Expr::Kind::DEREF:                    case sema::Expr::Kind::OR_ELSE:
-			case sema::Expr::Kind::ACCESSOR:                 case sema::Expr::Kind::UNION_ACCESSOR:
-			case sema::Expr::Kind::LOGICAL_AND:              case sema::Expr::Kind::LOGICAL_OR:
-			case sema::Expr::Kind::TRY_ELSE_EXPR:            case sema::Expr::Kind::TRY_CATCH_EXPR:
-			case sema::Expr::Kind::TRY_CATCH_INTERFACE_EXPR: case sema::Expr::Kind::BLOCK_EXPR:
-			case sema::Expr::Kind::FAKE_TERM_INFO:           case sema::Expr::Kind::INTERFACE_PTR_EXTRACT_THIS:
-			case sema::Expr::Kind::INTERFACE_CALL:           case sema::Expr::Kind::INDEXER:
-			case sema::Expr::Kind::ARRAY_REF_INDEXER:        case sema::Expr::Kind::ARRAY_REF_SIZE:
-			case sema::Expr::Kind::ARRAY_REF_DIMENSIONS:     case sema::Expr::Kind::ARRAY_REF_DATA:
-			case sema::Expr::Kind::ARRAY_REF_SUBARRAY:       case sema::Expr::Kind::UNION_TAG_CMP:
-			case sema::Expr::Kind::SAME_TYPE_CMP:            case sema::Expr::Kind::PARAM:
-			case sema::Expr::Kind::VARIADIC_PARAM:           case sema::Expr::Kind::RETURN_PARAM:
-			case sema::Expr::Kind::ERROR_RETURN_PARAM:       case sema::Expr::Kind::BLOCK_EXPR_OUTPUT:
-			case sema::Expr::Kind::EXCEPT_PARAM:             case sema::Expr::Kind::FOR_PARAM:
-			case sema::Expr::Kind::VAR:                      case sema::Expr::Kind::FUNC: {
+			case sema::Expr::Kind::COPY:                       case sema::Expr::Kind::MOVE:
+			case sema::Expr::Kind::FORWARD:                    case sema::Expr::Kind::FUNC_CALL:
+			case sema::Expr::Kind::ASM:                        case sema::Expr::Kind::FUNC_PTR:
+			case sema::Expr::Kind::OPTIONAL_NULL_CHECK:        case sema::Expr::Kind::OPTIONAL_EXTRACT:
+			case sema::Expr::Kind::DEREF:                      case sema::Expr::Kind::OR_ELSE:
+			case sema::Expr::Kind::ACCESSOR:                   case sema::Expr::Kind::UNION_ACCESSOR:
+			case sema::Expr::Kind::LOGICAL_AND:                case sema::Expr::Kind::LOGICAL_OR:
+			case sema::Expr::Kind::TRY_ELSE_EXPR:              case sema::Expr::Kind::TRY_ELSE_INTERFACE_EXPR:
+			case sema::Expr::Kind::TRY_CATCH_EXPR:             case sema::Expr::Kind::TRY_CATCH_INTERFACE_EXPR:
+			case sema::Expr::Kind::BLOCK_EXPR:                 case sema::Expr::Kind::FAKE_TERM_INFO:
+			case sema::Expr::Kind::INTERFACE_PTR_EXTRACT_THIS: case sema::Expr::Kind::INTERFACE_CALL:
+			case sema::Expr::Kind::INDEXER:                    case sema::Expr::Kind::ARRAY_REF_INDEXER:
+			case sema::Expr::Kind::ARRAY_REF_SIZE:             case sema::Expr::Kind::ARRAY_REF_DIMENSIONS:
+			case sema::Expr::Kind::ARRAY_REF_DATA:             case sema::Expr::Kind::ARRAY_REF_SUBARRAY:
+			case sema::Expr::Kind::UNION_TAG_CMP:              case sema::Expr::Kind::SAME_TYPE_CMP:
+			case sema::Expr::Kind::PARAM:                      case sema::Expr::Kind::VARIADIC_PARAM:
+			case sema::Expr::Kind::RETURN_PARAM:               case sema::Expr::Kind::ERROR_RETURN_PARAM:
+			case sema::Expr::Kind::BLOCK_EXPR_OUTPUT:          case sema::Expr::Kind::EXCEPT_PARAM:
+			case sema::Expr::Kind::FOR_PARAM:                  case sema::Expr::Kind::VAR:
+			case sema::Expr::Kind::FUNC: {
 				evo::debugFatalBreak("Not valid global var value");
 			} break;
 		}

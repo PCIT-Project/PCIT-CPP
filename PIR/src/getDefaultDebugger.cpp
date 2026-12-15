@@ -327,15 +327,34 @@ namespace pcit::pir{
 				return;
 			}
 
-			evo::SmallVector<Function::ID> stack_trace = this->debugger.getStackTrace();
+			evo::SmallVector<ExecutionEngineDebuggerInterface::StackFrame> stack_trace = this->debugger.getStackTrace();
 
 			evo::println("Stack Trace:");
 
-			for(size_t i = stack_trace.size() - 1; const Function::ID func_id : stack_trace | std::views::reverse){
-				const Function& pir_func = this->module.getFunction(func_id);
+			for(
+				size_t i = stack_trace.size() - 1;
+				const ExecutionEngineDebuggerInterface::StackFrame& stack_frame : stack_trace | std::views::reverse
+			){
+				const Function& pir_func = this->module.getFunction(stack_frame.funcID);
 
-				evo::printGray("	({}) ", i);
-				evo::println(pir_func.getName());
+				if(pir_func.getMetaID().has_value()){
+					const meta::Function& pir_meta_func = this->module.getMetaFunction(*pir_func.getMetaID());
+
+					evo::printGray("	({}) ", i);
+					evo::print(pir_meta_func.unmangledName);
+
+				}else{
+					evo::printGray("	({}) ", i);
+					evo::print(pir_func.getName());
+				}
+
+
+				if(stack_frame.sourceLocation.has_value()){
+					evo::println(" ({}, {})", stack_frame.sourceLocation->line, stack_frame.sourceLocation->collumn);
+
+				}else{
+					evo::println();
+				}
 
 				i -= 1;
 			}
@@ -390,7 +409,7 @@ namespace pcit::pir{
 				const core::GenericValue& register_value = register_find->second;
 
 				auto printer = core::Printer::createConsole(true);
-				this->print_expr_value(register_value, stack_frame->reader_agent.getExprType(expr), printer, 0);
+				this->print_expr_value(register_value, stack_frame->reader.getExprType(expr), printer, 0);
 				printer.println();
 				return;
 			}
@@ -417,7 +436,7 @@ namespace pcit::pir{
 			if(param_lookup_find != func_frame_info.param_lookup.end()){
 				const size_t param_index = param_lookup_find->second;
 
-				const Parameter& param = stack_frame->reader_agent.getTargetFunction().getParameters()[param_index];
+				const Parameter& param = stack_frame->reader.getTargetFunction().getParameters()[param_index];
 
 				const core::GenericValue param_value = [&]() -> core::GenericValue {
 					if(param.getType().kind() == Type::Kind::PTR){
@@ -457,7 +476,7 @@ namespace pcit::pir{
 			const ExecutionEngineExecutor::StackFrame* stack_frame = nullptr;
 
 			if(args.size() == 1){
-				target_function = &this->get_current_stack_frame().reader_agent.getTargetFunction();
+				target_function = &this->get_current_stack_frame().reader.getTargetFunction();
 
 			}else if(args[1][0] == '@'){
 				const evo::Result<const ExecutionEngineExecutor::StackFrame*> stack_frame_res = 
@@ -466,7 +485,7 @@ namespace pcit::pir{
 				if(stack_frame_res.isError()){ return; }
 
 				stack_frame = stack_frame_res.value();
-				target_function = &stack_frame_res.value()->reader_agent.getTargetFunction();
+				target_function = &stack_frame_res.value()->reader.getTargetFunction();
 				
 			}else{
 				const auto find = this->func_lookup.find(args[1]);

@@ -35,7 +35,12 @@ namespace pcit::pir{
 
 			[[nodiscard]] auto stepExecution() const -> std::optional<core::GenericValue>;
 
-			[[nodiscard]] auto getStackTrace() const -> evo::SmallVector<pir::Function::ID>;
+
+			struct StackFrame{
+				pir::Function::ID funcID;
+				std::optional<meta::SourceLocation> sourceLocation;
+			};
+			[[nodiscard]] auto getStackTrace() const -> evo::SmallVector<StackFrame>;
 
 
 		private:

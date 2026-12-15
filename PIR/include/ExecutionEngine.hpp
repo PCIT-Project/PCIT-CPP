@@ -51,6 +51,7 @@ namespace pcit::pir{
 
 
 			[[nodiscard]] auto maxCallDepth() const -> uint32_t { return this->max_call_depth; }
+			[[nodiscard]] auto getModule() const -> const Module& { return this->module; }
 
 
 			[[nodiscard]] auto runFunction(Function::ID func_id, std::span<core::GenericValue> arguments)

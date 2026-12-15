@@ -72,6 +72,7 @@ namespace pcit::panther::sema{
 		core::SyncLinearStepAlloc<LogicalAnd, LogicalAnd::ID> logical_ands{};
 		core::SyncLinearStepAlloc<LogicalOr, LogicalOr::ID> logical_ors{};
 		core::SyncLinearStepAlloc<TryElseExpr, TryElseExpr::ID> try_else_exprs{};
+		core::SyncLinearStepAlloc<TryElseInterfaceExpr, TryElseInterfaceExpr::ID> try_else_interface_exprs{};
 		core::SyncLinearStepAlloc<TryCatchExpr, TryCatchExpr::ID> try_catch_exprs{};
 		core::SyncLinearStepAlloc<TryCatchInterfaceExpr, TryCatchInterfaceExpr::ID> try_catch_interface_exprs{};
 		core::SyncLinearStepAlloc<BlockExpr, BlockExpr::ID> block_exprs{};
@@ -1046,6 +1047,26 @@ namespace pcit::panther::sema{
 
 	auto SemaBuffer::getTryElseExpr(TryElseExpr::ID id) -> TryElseExpr& {
 		return this->internal->try_else_exprs[id];
+	}
+
+
+	///////////////////////////////////
+	// try/else interface expr
+
+	auto SemaBuffer::createTryElseInterfaceExpr(
+		Expr attempt, evo::SmallVector<ExceptParamID>&& exceptParams, Location location, StmtBlock&& block
+	) -> TryElseInterfaceExpr::ID {
+		return this->internal->try_else_interface_exprs.emplace_back(
+			attempt, std::move(block), std::move(exceptParams), location
+		);
+	}
+
+	auto SemaBuffer::getTryElseInterfaceExpr(TryElseInterfaceExpr::ID id) const -> const TryElseInterfaceExpr& {
+		return this->internal->try_else_interface_exprs[id];
+	}
+
+	auto SemaBuffer::getTryElseInterfaceExpr(TryElseInterfaceExpr::ID id) -> TryElseInterfaceExpr& {
+		return this->internal->try_else_interface_exprs[id];
 	}
 
 

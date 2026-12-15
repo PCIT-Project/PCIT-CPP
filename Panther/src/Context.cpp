@@ -2498,20 +2498,50 @@ namespace pcit::panther{
 			} break;
 		}
 
+
 		Diagnostic::Info& stack_trace_info = infos.emplace_back("Stack Trace:");
 		for(
 			size_t i = func_run_error.stackTrace.size() - 1;
-			const pir::Function::ID pir_func_id : func_run_error.stackTrace | std::views::reverse
+			const pir::ExecutionEngine::FuncRunError::StackFrame& stack_frame
+			: func_run_error.stackTrace | std::views::reverse
 		){
-			const pir::Function& pir_func = this->pir_module.getFunction(pir_func_id);
+			const pir::Function& pir_func = this->getPIRModule().getFunction(stack_frame.funcID);
 
 			if(pir_func.getMetaID().has_value()){
-				const pir::meta::Function& pir_meta_func = this->pir_module.getMetaFunction(*pir_func.getMetaID());
-				stack_trace_info.subInfos.emplace_back(std::format("({}) {}", i, pir_meta_func.unmangledName));
-				
+				const pir::meta::Function& pir_meta_func = this->getPIRModule().getMetaFunction(*pir_func.getMetaID());
+
+				if(stack_frame.sourceLocation.has_value()){
+					stack_trace_info.subInfos.emplace_back(
+						std::format(
+							"({}) {} ({}, {})",
+							i,
+							pir_meta_func.unmangledName,
+							stack_frame.sourceLocation->line,
+							stack_frame.sourceLocation->collumn
+						)
+					);
+
+				}else{
+					stack_trace_info.subInfos.emplace_back(std::format("({}) {}", i, pir_meta_func.unmangledName));
+				}
+
 			}else{
-				stack_trace_info.subInfos.emplace_back(std::format("({}) &{}", i, pir_func.getName()));
+				if(stack_frame.sourceLocation.has_value()){
+					stack_trace_info.subInfos.emplace_back(
+						std::format(
+							"({}) {} ({}, {})",
+							i,
+							pir_func.getName(),
+							stack_frame.sourceLocation->line,
+							stack_frame.sourceLocation->collumn
+						)
+					);
+					
+				}else{
+					stack_trace_info.subInfos.emplace_back(std::format("({}) {}", i, pir_func.getName()));
+				}
 			}
+
 
 			i -= 1;
 		}

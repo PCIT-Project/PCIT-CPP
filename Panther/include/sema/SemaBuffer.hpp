@@ -627,6 +627,20 @@ namespace pcit::panther::sema{
 
 
 			///////////////////////////////////
+			// try/else interface expr
+
+			[[nodiscard]] auto createTryElseInterfaceExpr(
+				Expr attempt,
+				evo::SmallVector<ExceptParamID>&& exceptParams,
+				Location location,
+				StmtBlock&& block = StmtBlock{}
+			) -> TryElseInterfaceExpr::ID;
+
+			[[nodiscard]] auto getTryElseInterfaceExpr(TryElseInterfaceExpr::ID id) const
+				-> const TryElseInterfaceExpr&;
+
+
+			///////////////////////////////////
 			// try/catch expr
 
 			[[nodiscard]] auto createTryCatchExpr(
@@ -951,6 +965,8 @@ namespace pcit::panther::sema{
 			[[nodiscard]] auto getSwitch(sema::Switch::ID switch_id) -> Switch&;
 			[[nodiscard]] auto getDefer(sema::Defer::ID defer_id) -> Defer&;
 			[[nodiscard]] auto getTryElseExpr(sema::TryElseExpr::ID try_else_expr_id) -> TryElseExpr&;
+			[[nodiscard]] auto getTryElseInterfaceExpr(sema::TryElseInterfaceExpr::ID try_else_interface_expr_id)
+				-> TryElseInterfaceExpr&;
 			[[nodiscard]] auto getBlockExpr(sema::BlockExpr::ID block_expr_id) -> BlockExpr&;
 			[[nodiscard]] auto getCopy(sema::Copy::ID copy_id) -> Copy&;
 			[[nodiscard]] auto getMove(sema::Move::ID move_id) -> Move&;

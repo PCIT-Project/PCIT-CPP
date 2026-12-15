@@ -1,6 +1,15 @@
 # Change Log
 
 <!---------------------------------->
+<a name="v0.0.448.3"></a>
+## v0.0.448.3
+
+### Panther
+- Fixed lowering of `try`/`catch` expression of a polymorphic interface call where the interterface only has 1 method
+- Fixed lowering of `try`/`else` expression of a polymorphic interface call
+
+
+<!---------------------------------->
 <a name="v0.0.448.2"></a>
 ## v0.0.448.2
 

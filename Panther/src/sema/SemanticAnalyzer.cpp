@@ -20632,18 +20632,39 @@ namespace pcit::panther{
 		}
 
 
+		const sema::Expr created_expr = [&]() -> sema::Expr {
+			if(attempt_expr.getExpr().kind() == sema::Expr::Kind::INTERFACE_CALL){
+				const sema::TryElseInterfaceExpr::ID created_try_else_interface_expr_id =
+					this->context.sema_buffer.createTryElseInterfaceExpr(
+						attempt_expr.getExpr(), evo::copy(except_params), this->get_sema_location(instr.try_else)
+					);
 
+				sema::TryElseInterfaceExpr& created_try_else_expr =
+					this->context.sema_buffer.getTryElseInterfaceExpr(created_try_else_interface_expr_id);
 
-		const sema::TryElseExpr::ID created_try_else_expr_id = this->context.sema_buffer.createTryElseExpr(
-			attempt_expr.getExpr(), evo::copy(except_params), this->get_sema_location(instr.try_else)
-		);
+				this->get_current_scope_level().addSubScope(); // handle the success case
 
-		sema::TryElseExpr& created_try_else_expr =
-			this->context.sema_buffer.getTryElseExpr(created_try_else_expr_id);
+				this->push_scope_level(&created_try_else_expr.elseBlock);
 
-		this->get_current_scope_level().addSubScope(); // handle the success case
+				return sema::Expr(created_try_else_interface_expr_id);
 
-		this->push_scope_level(&created_try_else_expr.elseBlock);
+			}else{
+				const sema::TryElseExpr::ID created_try_else_expr_id = this->context.sema_buffer.createTryElseExpr(
+					attempt_expr.getExpr(), evo::copy(except_params), this->get_sema_location(instr.try_else)
+				);
+
+				sema::TryElseExpr& created_try_else_expr =
+					this->context.sema_buffer.getTryElseExpr(created_try_else_expr_id);
+
+				this->get_current_scope_level().addSubScope(); // handle the success case
+
+				this->push_scope_level(&created_try_else_expr.elseBlock);
+
+				return sema::Expr(created_try_else_expr_id);
+			}
+		}();
+
+		
 
 		for(sema::ExceptParam::ID except_param_id : except_params){
 			const sema::ExceptParam& except_param = this->context.getSemaBuffer().getExceptParam(except_param_id);
@@ -20669,7 +20690,7 @@ namespace pcit::panther{
 			false,
 			TermInfo::LifetimeState::NOT_APPLICABLE,
 			attempt_expr.type_id,
-			sema::Expr(created_try_else_expr_id)
+			created_expr
 		);
 		return Result::SUCCESS;
 	}
@@ -31127,10 +31148,47 @@ namespace pcit::panther{
 			Diagnostic::Info& stack_trace_info = infos.emplace_back("Stack Trace:");
 			for(
 				size_t i = run_result.error().stackTrace.size() - 1;
-				const pir::Function::ID pir_func_id : run_result.error().stackTrace | std::views::reverse
+				const pir::ExecutionEngine::FuncRunError::StackFrame& stack_frame
+				: run_result.error().stackTrace | std::views::reverse
 			){
-				const pir::Function& pir_func = this->context.getPIRModule().getFunction(pir_func_id);
-				stack_trace_info.subInfos.emplace_back(std::format("({}) {}", i, pir_func.getName()));
+				const pir::Function& pir_func = this->context.getPIRModule().getFunction(stack_frame.funcID);
+
+				if(pir_func.getMetaID().has_value()){
+					const pir::meta::Function& pir_meta_func =
+						this->context.getPIRModule().getMetaFunction(*pir_func.getMetaID());
+
+					if(stack_frame.sourceLocation.has_value()){
+						stack_trace_info.subInfos.emplace_back(
+							std::format(
+								"({}) {} ({}, {})",
+								i,
+								pir_meta_func.unmangledName,
+								stack_frame.sourceLocation->line,
+								stack_frame.sourceLocation->collumn
+							)
+						);
+
+					}else{
+						stack_trace_info.subInfos.emplace_back(std::format("({}) {}", i, pir_meta_func.unmangledName));
+					}
+
+				}else{
+					if(stack_frame.sourceLocation.has_value()){
+						stack_trace_info.subInfos.emplace_back(
+							std::format(
+								"({}) {} ({}, {})",
+								i,
+								pir_func.getName(),
+								stack_frame.sourceLocation->line,
+								stack_frame.sourceLocation->collumn
+							)
+						);
+						
+					}else{
+						stack_trace_info.subInfos.emplace_back(std::format("({}) {}", i, pir_func.getName()));
+					}
+				}
+
 
 				i -= 1;
 			}
@@ -33246,31 +33304,32 @@ namespace pcit::panther{
 
 			case sema::Expr::Kind::NONE: evo::debugFatalBreak("Invalid expr");
 
-			case sema::Expr::Kind::MODULE_IDENT:               case sema::Expr::Kind::NULL_VALUE:
-			case sema::Expr::Kind::UNINIT:                     case sema::Expr::Kind::ZEROINIT:
-			case sema::Expr::Kind::INT_VALUE:                  case sema::Expr::Kind::FLOAT_VALUE:
-			case sema::Expr::Kind::BOOL_VALUE:                 case sema::Expr::Kind::STRING_VALUE:
-			case sema::Expr::Kind::AGGREGATE_VALUE:            case sema::Expr::Kind::CHAR_VALUE:
-			case sema::Expr::Kind::RAW_PTR_VALUE:              case sema::Expr::Kind::GLOBAL_PTR_OFFSET:
+			case sema::Expr::Kind::MODULE_IDENT:           case sema::Expr::Kind::NULL_VALUE:
+			case sema::Expr::Kind::UNINIT:                 case sema::Expr::Kind::ZEROINIT:
+			case sema::Expr::Kind::INT_VALUE:              case sema::Expr::Kind::FLOAT_VALUE:
+			case sema::Expr::Kind::BOOL_VALUE:             case sema::Expr::Kind::STRING_VALUE:
+			case sema::Expr::Kind::AGGREGATE_VALUE:        case sema::Expr::Kind::CHAR_VALUE:
+			case sema::Expr::Kind::RAW_PTR_VALUE:          case sema::Expr::Kind::GLOBAL_PTR_OFFSET:
 			case sema::Expr::Kind::INTRINSIC_FUNC: case sema::Expr::Kind::TEMPLATED_INTRINSIC_FUNC_INSTANTIATION:
-			case sema::Expr::Kind::COPY:                       case sema::Expr::Kind::MOVE:
-			case sema::Expr::Kind::FORWARD:                    case sema::Expr::Kind::FUNC_CALL:
-			case sema::Expr::Kind::ASM:                        case sema::Expr::Kind::FUNC_PTR:
-			case sema::Expr::Kind::CONVERSION_TO_OPTIONAL:     case sema::Expr::Kind::OPTIONAL_NULL_CHECK:
-			case sema::Expr::Kind::OPTIONAL_EXTRACT:           case sema::Expr::Kind::UNWRAP:
-			case sema::Expr::Kind::OR_ELSE:                    case sema::Expr::Kind::UNION_ACCESSOR:
-			case sema::Expr::Kind::LOGICAL_AND:                case sema::Expr::Kind::LOGICAL_OR:
-			case sema::Expr::Kind::TRY_ELSE_EXPR:              case sema::Expr::Kind::TRY_CATCH_EXPR:
-			case sema::Expr::Kind::TRY_CATCH_INTERFACE_EXPR:   case sema::Expr::Kind::BLOCK_EXPR:
-			case sema::Expr::Kind::FAKE_TERM_INFO:             case sema::Expr::Kind::MAKE_INTERFACE_PTR:
-			case sema::Expr::Kind::INTERFACE_PTR_EXTRACT_THIS: case sema::Expr::Kind::INTERFACE_CALL:
-			case sema::Expr::Kind::INDEXER:                    case sema::Expr::Kind::DEFAULT_NEW:
-			case sema::Expr::Kind::INIT_ARRAY_REF:             case sema::Expr::Kind::ARRAY_REF_INDEXER:
-			case sema::Expr::Kind::ARRAY_REF_SIZE:             case sema::Expr::Kind::ARRAY_REF_DIMENSIONS:
-			case sema::Expr::Kind::ARRAY_REF_DATA:             case sema::Expr::Kind::ARRAY_REF_SUBARRAY:
-			case sema::Expr::Kind::UNION_DESIGNATED_INIT_NEW:  case sema::Expr::Kind::UNION_TAG_CMP:
-			case sema::Expr::Kind::SAME_TYPE_CMP:              case sema::Expr::Kind::VARIADIC_PARAM:
-			case sema::Expr::Kind::GLOBAL_VAR:                 case sema::Expr::Kind::FUNC: {
+			case sema::Expr::Kind::COPY:                   case sema::Expr::Kind::MOVE:
+			case sema::Expr::Kind::FORWARD:                case sema::Expr::Kind::FUNC_CALL:
+			case sema::Expr::Kind::ASM:                    case sema::Expr::Kind::FUNC_PTR:
+			case sema::Expr::Kind::CONVERSION_TO_OPTIONAL: case sema::Expr::Kind::OPTIONAL_NULL_CHECK:
+			case sema::Expr::Kind::OPTIONAL_EXTRACT:       case sema::Expr::Kind::UNWRAP:
+			case sema::Expr::Kind::OR_ELSE:                case sema::Expr::Kind::UNION_ACCESSOR:
+			case sema::Expr::Kind::LOGICAL_AND:            case sema::Expr::Kind::LOGICAL_OR:
+			case sema::Expr::Kind::TRY_ELSE_EXPR:          case sema::Expr::Kind::TRY_ELSE_INTERFACE_EXPR:
+			case sema::Expr::Kind::TRY_CATCH_EXPR:         case sema::Expr::Kind::TRY_CATCH_INTERFACE_EXPR:
+			case sema::Expr::Kind::BLOCK_EXPR:             case sema::Expr::Kind::FAKE_TERM_INFO:
+			case sema::Expr::Kind::MAKE_INTERFACE_PTR:     case sema::Expr::Kind::INTERFACE_PTR_EXTRACT_THIS:
+			case sema::Expr::Kind::INTERFACE_CALL:         case sema::Expr::Kind::INDEXER:
+			case sema::Expr::Kind::DEFAULT_NEW:            case sema::Expr::Kind::INIT_ARRAY_REF:
+			case sema::Expr::Kind::ARRAY_REF_INDEXER:      case sema::Expr::Kind::ARRAY_REF_SIZE:
+			case sema::Expr::Kind::ARRAY_REF_DIMENSIONS:   case sema::Expr::Kind::ARRAY_REF_DATA:
+			case sema::Expr::Kind::ARRAY_REF_SUBARRAY:     case sema::Expr::Kind::UNION_DESIGNATED_INIT_NEW:
+			case sema::Expr::Kind::UNION_TAG_CMP:          case sema::Expr::Kind::SAME_TYPE_CMP:
+			case sema::Expr::Kind::VARIADIC_PARAM:         case sema::Expr::Kind::GLOBAL_VAR:
+			case sema::Expr::Kind::FUNC: {
 				return evo::Result<>();
 			} break;
 		}
