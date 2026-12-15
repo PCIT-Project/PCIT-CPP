@@ -5066,6 +5066,24 @@ namespace pcit::panther{
 				}
 			}
 		);
+
+
+		const pir::ExternalFunction::ID panther_vm_num_cpus = [&]() -> pir::ExternalFunction::ID {
+			const std::optional<pir::ExternalFunction::ID> lookup =
+				this->pir_module.lookupExternalFunction("pantherVMNumCPUs");
+			if(lookup.has_value()){ return *lookup; }
+
+			return this->pir_module.createExternalFunction(
+				"pantherVMNumCPUs",
+				evo::SmallVector<pir::Parameter>{},
+				pir::CallingConvention::C,
+				pir::Linkage::EXTERNAL,
+				pir::Module::createUnsignedType(32)
+			);
+		}();
+		this->execution_engine.registerExternFunc(
+			panther_vm_num_cpus, []() -> uint32_t { return std::thread::hardware_concurrency(); }
+		);
 	}
 
 
