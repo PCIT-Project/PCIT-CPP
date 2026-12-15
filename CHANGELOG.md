@@ -1,6 +1,15 @@
 # Change Log
 
 <!---------------------------------->
+<a name="v0.0.448.4"></a>
+## v0.0.448.4
+
+### Panther
+- Fixed default operator `copy` and `move` not being created if a member's respective operator `copy` or `move` errors
+- Fixed semantic analysis of `while` `true` loops that are function terminated
+
+
+<!---------------------------------->
 <a name="v0.0.448.3"></a>
 ## v0.0.448.3
 

@@ -2429,7 +2429,9 @@ namespace pcit::panther{
 				bool is_safe_movable = true;
 
 				for(const BaseType::Struct::MemberVar& member_var : created_struct.memberVars){
-					if(this->context.getTypeManager().isMovable(member_var.typeID) == false){
+					if(this->context.getTypeManager().isNoErrorMovable(
+						member_var.typeID, this->context.getSemaBuffer()
+					) == false){
 						is_movable = false;
 						is_trivially_movable = false;
 						is_comptime_movable = false;
@@ -2642,7 +2644,9 @@ namespace pcit::panther{
 				bool is_safe_copyable = true;
 
 				for(const BaseType::Struct::MemberVar& member_var : created_struct.memberVars){
-					if(this->context.getTypeManager().isCopyable(member_var.typeID) == false){
+					if(this->context.getTypeManager().isNoErrorCopyable(
+						member_var.typeID, this->context.getSemaBuffer()
+					) == false){
 						is_copyable = false;
 						is_trivially_copyable = false;
 						is_comptime_copyable = false;
@@ -8501,7 +8505,10 @@ namespace pcit::panther{
 		if(this->pop_scope_level().isError()){ return Result::ERROR; }
 		if(this->end_sub_scopes(this->get_location(instr.close_brace)).isError()){ return Result::ERROR; }
 
-		if(current_while.kind == sema::While::Kind::WHILE_TRUE){
+		if(
+			current_while.kind == sema::While::Kind::WHILE_TRUE
+			&& this->get_current_scope_level().isTerminated() == false
+		){
 			this->get_current_scope_level().setFunctionTerminated();
 		}
 
