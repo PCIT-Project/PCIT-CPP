@@ -98,17 +98,17 @@ namespace pcit::panther::sema{
 			///////////////////////////////////
 			// struct template alias
 
-			[[nodiscard]] auto createStructTemplateAlias(
+			[[nodiscard]] auto createStructAliasTemplate(
 				SourceID sourceID,
 				Token::ID ident,
 				std::optional<EncapsulatingSymbolID> parent,
-				evo::Variant<TemplatedStruct::ID, StructTemplateAlias::ID> aliasedID,
+				evo::Variant<TemplatedStruct::ID, StructAliasTemplate::ID> aliasedID,
 				bool requiresPub,
 				bool isDistinct,
 				bool isPriv
-			) -> StructTemplateAlias::ID;
+			) -> StructAliasTemplate::ID;
 
-			[[nodiscard]] auto getStructTemplateAlias(StructTemplateAlias::ID id) const -> const StructTemplateAlias&;
+			[[nodiscard]] auto getStructAliasTemplate(StructAliasTemplate::ID id) const -> const StructAliasTemplate&;
 
 
 			///////////////////////////////////

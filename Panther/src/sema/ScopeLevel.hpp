@@ -183,12 +183,13 @@ namespace pcit::panther::sema{
 				CFamilyModuleInfo,
 				BaseType::AliasID,
 				BaseType::DistinctAliasID,
+				BaseType::AliasTemplateID,
 				BaseType::StructID,
 				BaseType::UnionID,
 				BaseType::EnumID,
 				BaseType::InterfaceID,
 				sema::TemplatedStructID,
-				sema::StructTemplateAliasID,
+				sema::StructAliasTemplateID,
 				sema::DeletedTypeID,
 				TemplateTypeParam,
 				TemplateExprParam,
@@ -362,12 +363,13 @@ namespace pcit::panther::sema{
 			) -> AddIdentResult;
 			[[nodiscard]] auto addIdent(std::string_view ident, BaseType::AliasID id) -> AddIdentResult;
 			[[nodiscard]] auto addIdent(std::string_view ident, BaseType::DistinctAliasID id) -> AddIdentResult;
+			[[nodiscard]] auto addIdent(std::string_view ident, BaseType::AliasTemplateID id) -> AddIdentResult;
 			[[nodiscard]] auto addIdent(std::string_view ident, BaseType::StructID id) -> AddIdentResult;
 			[[nodiscard]] auto addIdent(std::string_view ident, BaseType::UnionID id) -> AddIdentResult;
 			[[nodiscard]] auto addIdent(std::string_view ident, BaseType::EnumID id) -> AddIdentResult;
 			[[nodiscard]] auto addIdent(std::string_view ident, BaseType::InterfaceID id) -> AddIdentResult;
 			[[nodiscard]] auto addIdent(std::string_view ident, sema::TemplatedStructID id) -> AddIdentResult;
-			[[nodiscard]] auto addIdent(std::string_view ident, sema::StructTemplateAliasID id) -> AddIdentResult;
+			[[nodiscard]] auto addIdent(std::string_view ident, sema::StructAliasTemplateID id) -> AddIdentResult;
 			[[nodiscard]] auto addIdent(std::string_view ident, sema::DeletedTypeID id) -> AddIdentResult;
 
 

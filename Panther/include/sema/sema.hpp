@@ -1012,8 +1012,8 @@ namespace pcit::panther::sema{
 	};
 
 
-	struct StructTemplateAlias{
-		using ID = StructTemplateAliasID;
+	struct StructAliasTemplate{
+		using ID = StructAliasTemplateID;
 
 		SourceID sourceID;
 		Token::ID ident;

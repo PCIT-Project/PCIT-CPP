@@ -39,8 +39,8 @@ For brevity, the minor and patch may be left off (making it just `[major].[relea
 	- PLNK C++ library
 	- PIR C++ library
 	- Website generator and site search is written completely in Panther
-	- Support for Windows, Linux, WASM
-	- Support for x64
+	- Support for Windows and Linux
+	- Support for x86_64 and WASM
 - 0.2:
 	- `PCIT`: Self hosted (written in Panther) compiler with superset of `PCIT-CPP`
 - 0.3:

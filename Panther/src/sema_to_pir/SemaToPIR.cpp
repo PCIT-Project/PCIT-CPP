@@ -1208,6 +1208,7 @@ namespace pcit::panther{
 				case BaseType::Kind::DUMMY:             case BaseType::Kind::FUNCTION:
 				case BaseType::Kind::ARRAY_DEDUCER:     case BaseType::Kind::ARRAY_REF:
 				case BaseType::Kind::ARRAY_REF_DEDUCER: case BaseType::Kind::ALIAS:
+				case BaseType::Kind::ALIAS_TEMPLATE:    case BaseType::Kind::ALIAS_TEMPLATE_DEDUCER:
 				case BaseType::Kind::STRUCT_TEMPLATE:   case BaseType::Kind::STRUCT_TEMPLATE_DEDUCER:
 				case BaseType::Kind::TYPE_DEDUCER:      case BaseType::Kind::ENUM:
 				case BaseType::Kind::INTERFACE:         case BaseType::Kind::POLY_INTERFACE_REF:
@@ -10030,6 +10031,14 @@ namespace pcit::panther{
 				this->delete_expr(expr, distinct_alias.underlyingType);
 			} break;
 
+			case BaseType::Kind::ALIAS_TEMPLATE: {
+				evo::debugFatalBreak("Not deletable");
+			} break;
+
+			case BaseType::Kind::ALIAS_TEMPLATE_DEDUCER: {
+				evo::debugFatalBreak("Not deletable");
+			} break;
+
 			case BaseType::Kind::STRUCT: {
 				const BaseType::Struct& struct_type =
 					this->context.getTypeManager().getStruct(expr_type.baseTypeID().structID());
@@ -10459,6 +10468,14 @@ namespace pcit::panther{
 						this->context.getTypeManager().getDistinctAlias(expr_type.baseTypeID().distinctAliasID());
 
 					this->expr_copy<MODE>(expr, distinct_alias.underlyingType, is_initialization, target);
+				} break;
+
+				case BaseType::Kind::ALIAS_TEMPLATE: {
+					evo::debugFatalBreak("Not copyable");
+				} break;
+
+				case BaseType::Kind::ALIAS_TEMPLATE_DEDUCER: {
+					evo::debugFatalBreak("Not copyable");
 				} break;
 
 				case BaseType::Kind::STRUCT: {
@@ -10960,6 +10977,14 @@ namespace pcit::panther{
 						this->context.getTypeManager().getDistinctAlias(expr_type.baseTypeID().distinctAliasID());
 
 					this->expr_move<MODE>(expr, distinct_alias.underlyingType, is_initialization, target);
+				} break;
+
+				case BaseType::Kind::ALIAS_TEMPLATE: {
+					evo::debugFatalBreak("Not movable");
+				} break;
+
+				case BaseType::Kind::ALIAS_TEMPLATE_DEDUCER: {
+					evo::debugFatalBreak("Not movable");
 				} break;
 
 				case BaseType::Kind::STRUCT: {
@@ -14840,6 +14865,8 @@ namespace pcit::panther{
 					case BaseType::Kind::FUNCTION: 
 					case BaseType::Kind::ARRAY_DEDUCER: 
 					case BaseType::Kind::ARRAY_REF_DEDUCER: 
+					case BaseType::Kind::ALIAS_TEMPLATE:
+					case BaseType::Kind::ALIAS_TEMPLATE_DEDUCER:
 					case BaseType::Kind::STRUCT_TEMPLATE:
 					case BaseType::Kind::STRUCT_TEMPLATE_DEDUCER:
 					case BaseType::Kind::ENUM:

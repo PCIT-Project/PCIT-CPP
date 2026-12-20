@@ -786,6 +786,9 @@ namespace pthr{
 					this->print_ident(alias_def.ident);
 
 					this->indenter.set_arrow();
+					this->print_template_pack(alias_def.templatePack);
+
+					this->indenter.set_arrow();
 					this->print_attribute_block(this->ast_buffer.getAttributeBlock(alias_def.attributeBlock));
 
 					this->indenter.print_end();

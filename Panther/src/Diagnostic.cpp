@@ -415,6 +415,17 @@ namespace pcit::panther{
 	}
 
 
+	auto Diagnostic::Location::get(BaseType::AliasTemplate::ID alias_template_id, const Context& context) -> Location {
+		return Location::get(context.getTypeManager().getAliasTemplate(alias_template_id), context);
+	}
+	auto Diagnostic::Location::get(const BaseType::AliasTemplate& alias_template_type, const Context& context)
+	-> Location {
+		return Location::get(
+			alias_template_type.name, context.getSourceManager()[alias_template_type.sourceID]
+		);
+	}
+
+
 	auto Diagnostic::Location::get(BaseType::Struct::ID struct_id, const Context& context) -> Location {
 		return Location::get(context.getTypeManager().getStruct(struct_id), context);
 

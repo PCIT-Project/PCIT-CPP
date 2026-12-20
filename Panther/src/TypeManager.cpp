@@ -91,6 +91,47 @@ namespace pcit::panther{
 	}
 
 
+	auto BaseType::AliasTemplate::getName(const SourceManager& source_manager) const -> std::string_view {
+		const Source& source = source_manager[this->sourceID];
+		return source.getTokenBuffer()[this->name].getString();
+	}
+	auto BaseType::AliasTemplate::getPrintName(const SourceManager& source_manager) const -> std::string_view {
+		const Source& source = source_manager[this->sourceID];
+		return source.getTokenBuffer()[this->name].getPrintName();
+	}
+
+	auto BaseType::AliasTemplate::createOrLookupInstantiation(evo::SmallVector<Arg>&& args) -> InstantiationInfo {
+		evo::debugAssert(args.empty() == false, "Cannot have empty args");
+
+		const auto lock = std::scoped_lock(this->instantiation_lock);
+
+		auto find = this->instantiation_map.find(args);
+		if(find == this->instantiation_map.end()){
+			const uint32_t instantiation_id = uint32_t(this->instantiations.size());
+			Instantiation& new_instantiation = this->instantiations[this->instantiations.emplace_back()];
+			this->instantiation_map.emplace(std::move(args), new_instantiation);
+			return InstantiationInfo(new_instantiation, instantiation_id);
+
+		}else{
+			return InstantiationInfo(find->second, std::nullopt);
+		}
+	}
+
+	auto BaseType::AliasTemplate::getInstantiationArgs(uint32_t instantiation_id) const -> evo::SmallVector<Arg> {
+		const auto lock = std::scoped_lock(this->instantiation_lock);
+
+		const Instantiation* instantiation_ptr = &this->instantiations[instantiation_id];
+
+		for(const auto& instantiation_map_item : this->instantiation_map){
+			if(&instantiation_map_item.second == instantiation_ptr){
+				return instantiation_map_item.first;
+			}
+		}
+
+		evo::debugFatalBreak("Didn't find instantiation: {}", instantiation_id);
+	}
+
+
 
 	auto BaseType::Struct::getName(const SourceManager& source_manager) const -> std::string_view {
 		if(this->isPTHRSourceType()){
@@ -180,8 +221,6 @@ namespace pcit::panther{
 			return InstantiationInfo(find->second, std::nullopt);
 		}
 	}
-
-
 
 	auto BaseType::StructTemplate::getInstantiationArgs(uint32_t instantiation_id) const -> evo::SmallVector<Arg> {
 		const auto lock = std::scoped_lock(this->instantiation_lock);
@@ -1009,17 +1048,230 @@ namespace pcit::panther{
 				const BaseType::Alias::ID alias_id = base_type_id.aliasID();
 				const BaseType::Alias& alias_type = this->getAlias(alias_id);
 
-				return this->get_parent_name(alias_type.parent, alias_type.sourceID, context) +
-					std::string(alias_type.getPrintName(context.getSourceManager()));
+				auto output = this->get_parent_name(alias_type.parent, alias_type.sourceID, context);
+				output += alias_type.getPrintName(context.getSourceManager());
+
+				if(alias_type.isInstantiation() == false){
+					return output;
+				}
+
+				const BaseType::AliasTemplate& alias_template_type = this->getAliasTemplate(*alias_type.templateID);
+
+				const evo::SmallVector<BaseType::StructTemplate::Arg> template_args =
+					alias_template_type.getInstantiationArgs(alias_type.instantiation);
+
+				output += "<{";
+
+
+				// TODO(PERF): 
+				for(size_t i = 0; const BaseType::AliasTemplate::Arg& template_arg : template_args){
+					if(template_arg.is<TypeInfo::VoidableID>()){
+						output += this->printType(template_arg.as<TypeInfo::VoidableID>(), context);
+
+					}else if(*alias_template_type.params[i].typeID == TypeManager::getTypeBool()){
+						output += evo::boolStr(template_arg.as<core::GenericValue>().getBool());
+
+					}else if(*alias_template_type.params[i].typeID == TypeManager::getTypeChar()){
+						output += "'";
+						output += template_arg.as<core::GenericValue>().getChar();
+						output += "'";
+
+					}else if(this->isUnsignedIntegral(*alias_template_type.params[i].typeID)){
+						output += template_arg.as<core::GenericValue>().getInt(
+							unsigned(this->numBits(*alias_template_type.params[i].typeID))
+						).toString(false);
+
+					}else if(this->isIntegral(*alias_template_type.params[i].typeID)){
+						output += template_arg.as<core::GenericValue>().getInt(
+							unsigned(this->numBits(*alias_template_type.params[i].typeID))
+						).toString(true);
+
+					}else if(this->isFloatingPoint(*alias_template_type.params[i].typeID)){
+						const BaseType::Primitive& primitive = this->getPrimitive(
+							this->getTypeInfo(*alias_template_type.params[i].typeID).baseTypeID().primitiveID()
+						);
+
+						const core::GenericValue& generic_value = template_arg.as<core::GenericValue>();
+
+						switch(primitive.kind()){
+							break; case Token::Kind::TYPE_F16:  output += generic_value.getF16().toString();
+							break; case Token::Kind::TYPE_F32:  output += generic_value.getF32().toString();
+							break; case Token::Kind::TYPE_F64:  output += generic_value.getF64().toString();
+							break; case Token::Kind::TYPE_F80:  output += generic_value.getF80().toString();
+							break; case Token::Kind::TYPE_F128: output += generic_value.getF128().toString();
+							break; default: evo::debugFatalBreak("Unknown float type");
+						}
+						
+					}else{
+						output += "<EXPR>";
+					}
+
+
+					if(i + 1 < template_args.size()){
+						output += ", ";
+					}
+				
+					i += 1;
+				}
+
+				output += "}>";
+
+				return output;
 			} break;
 
 			case BaseType::Kind::DISTINCT_ALIAS: {
 				const BaseType::DistinctAlias::ID distinct_alias_id = base_type_id.distinctAliasID();
 				const BaseType::DistinctAlias& distinct_alias_type = this->getDistinctAlias(distinct_alias_id);
 
+				auto output = this->get_parent_name(distinct_alias_type.parent, distinct_alias_type.sourceID, context);
+				output += distinct_alias_type.getPrintName(context.getSourceManager());
 
-				return this->get_parent_name(distinct_alias_type.parent, distinct_alias_type.sourceID, context) +
-					std::string(distinct_alias_type.getPrintName(context.getSourceManager()));
+				if(distinct_alias_type.isInstantiation() == false){
+					return output;
+				}
+
+				const BaseType::AliasTemplate& alias_template_type =
+					this->getAliasTemplate(*distinct_alias_type.templateID);
+
+				const evo::SmallVector<BaseType::StructTemplate::Arg> template_args =
+					alias_template_type.getInstantiationArgs(distinct_alias_type.instantiation);
+
+				output += "<{";
+
+
+				// TODO(PERF): 
+				for(size_t i = 0; const BaseType::AliasTemplate::Arg& template_arg : template_args){
+					if(template_arg.is<TypeInfo::VoidableID>()){
+						output += this->printType(template_arg.as<TypeInfo::VoidableID>(), context);
+
+					}else if(*alias_template_type.params[i].typeID == TypeManager::getTypeBool()){
+						output += evo::boolStr(template_arg.as<core::GenericValue>().getBool());
+
+					}else if(*alias_template_type.params[i].typeID == TypeManager::getTypeChar()){
+						output += "'";
+						output += template_arg.as<core::GenericValue>().getChar();
+						output += "'";
+
+					}else if(this->isUnsignedIntegral(*alias_template_type.params[i].typeID)){
+						output += template_arg.as<core::GenericValue>().getInt(
+							unsigned(this->numBits(*alias_template_type.params[i].typeID))
+						).toString(false);
+
+					}else if(this->isIntegral(*alias_template_type.params[i].typeID)){
+						output += template_arg.as<core::GenericValue>().getInt(
+							unsigned(this->numBits(*alias_template_type.params[i].typeID))
+						).toString(true);
+
+					}else if(this->isFloatingPoint(*alias_template_type.params[i].typeID)){
+						const BaseType::Primitive& primitive = this->getPrimitive(
+							this->getTypeInfo(*alias_template_type.params[i].typeID).baseTypeID().primitiveID()
+						);
+
+						const core::GenericValue& generic_value = template_arg.as<core::GenericValue>();
+
+						switch(primitive.kind()){
+							break; case Token::Kind::TYPE_F16:  output += generic_value.getF16().toString();
+							break; case Token::Kind::TYPE_F32:  output += generic_value.getF32().toString();
+							break; case Token::Kind::TYPE_F64:  output += generic_value.getF64().toString();
+							break; case Token::Kind::TYPE_F80:  output += generic_value.getF80().toString();
+							break; case Token::Kind::TYPE_F128: output += generic_value.getF128().toString();
+							break; default: evo::debugFatalBreak("Unknown float type");
+						}
+						
+					}else{
+						output += "<EXPR>";
+					}
+
+
+					if(i + 1 < template_args.size()){
+						output += ", ";
+					}
+				
+					i += 1;
+				}
+
+				output += "}>";
+
+				return output;
+			} break;
+
+			case BaseType::Kind::ALIAS_TEMPLATE: {
+				const BaseType::AliasTemplate::ID alias_template_id = base_type_id.aliasTemplateID();
+				const BaseType::AliasTemplate& alias_template_type = this->getAliasTemplate(alias_template_id);
+
+				return this->get_parent_name(alias_template_type.parent, alias_template_type.sourceID, context) +
+					std::string(alias_template_type.getPrintName(context.getSourceManager()));
+			} break;
+
+			case BaseType::Kind::ALIAS_TEMPLATE_DEDUCER: {
+				const BaseType::AliasTemplateDeducer& alias_template_deducer_info = this->getAliasTemplateDeducer(
+					base_type_id.aliasTemplateDeducerID()
+				);
+
+				const BaseType::AliasTemplate& alias_template = this->getAliasTemplate(
+					alias_template_deducer_info.aliasTemplateID
+				);
+
+
+				std::string builder = this->get_parent_name(alias_template.parent, alias_template.sourceID, context);
+				builder += this->printType(BaseType::ID(alias_template_deducer_info.aliasTemplateID), context);
+				builder += "<{";
+
+
+				// TODO(PERF): 
+				for(size_t i = 0; const BaseType::AliasTemplate::Arg& template_arg : alias_template_deducer_info.args){
+					if(template_arg.is<TypeInfo::VoidableID>()){
+						builder += this->printType(template_arg.as<TypeInfo::VoidableID>(), context);
+
+					}else if(*alias_template.params[i].typeID == TypeManager::getTypeBool()){
+						builder += evo::boolStr(template_arg.as<core::GenericValue>().getBool());
+
+					}else if(*alias_template.params[i].typeID == TypeManager::getTypeChar()){
+						builder += "'";
+						builder += template_arg.as<core::GenericValue>().getChar();
+						builder += "'";
+
+					}else if(this->isUnsignedIntegral(*alias_template.params[i].typeID)){
+						builder += template_arg.as<core::GenericValue>().getInt(
+							unsigned(this->numBits(*alias_template.params[i].typeID))
+						).toString(false);
+
+					}else if(this->isIntegral(*alias_template.params[i].typeID)){
+						builder += template_arg.as<core::GenericValue>().getInt(
+							unsigned(this->numBits(*alias_template.params[i].typeID))
+						).toString(true);
+
+					}else if(this->isFloatingPoint(*alias_template.params[i].typeID)){
+						const BaseType::Primitive& primitive = this->getPrimitive(
+							this->getTypeInfo(*alias_template.params[i].typeID).baseTypeID().primitiveID()
+						);
+
+						const core::GenericValue& generic_value = template_arg.as<core::GenericValue>();
+
+						switch(primitive.kind()){
+							break; case Token::Kind::TYPE_F16:  builder += generic_value.getF16().toString();
+							break; case Token::Kind::TYPE_F32:  builder += generic_value.getF32().toString();
+							break; case Token::Kind::TYPE_F64:  builder += generic_value.getF64().toString();
+							break; case Token::Kind::TYPE_F80:  builder += generic_value.getF80().toString();
+							break; case Token::Kind::TYPE_F128: builder += generic_value.getF128().toString();
+							break; default: evo::debugFatalBreak("Unknown float type");
+						}
+						
+					}else{
+						builder += "<EXPR>";
+					}
+
+
+					if(i + 1 < alias_template_deducer_info.args.size()){
+						builder += ", ";
+					}
+				
+					i += 1;
+				}
+
+				builder += "}>";
+
+				return builder;
 			} break;
 
 			case BaseType::Kind::STRUCT: {
@@ -1112,22 +1364,22 @@ namespace pcit::panther{
 			} break;
 
 			case BaseType::Kind::STRUCT_TEMPLATE_DEDUCER: {
-				const BaseType::StructTemplateDeducer& struct_template_deduce_info = this->getStructTemplateDeducer(
+				const BaseType::StructTemplateDeducer& struct_template_deducer_info = this->getStructTemplateDeducer(
 					base_type_id.structTemplateDeducerID()
 				);
 
 				const BaseType::StructTemplate& struct_template = this->getStructTemplate(
-					struct_template_deduce_info.structTemplateID
+					struct_template_deducer_info.structTemplateID
 				);
 
 
 				std::string builder = this->get_parent_name(struct_template.parent, struct_template.sourceID, context);
-				builder += this->printType(BaseType::ID(struct_template_deduce_info.structTemplateID), context);
+				builder += this->printType(BaseType::ID(struct_template_deducer_info.structTemplateID), context);
 				builder += "<{";
 
 
 				// TODO(PERF): 
-				for(size_t i = 0; const BaseType::StructTemplate::Arg& template_arg : struct_template_deduce_info.args){
+				for(size_t i = 0; const BaseType::StructTemplate::Arg& template_arg : struct_template_deducer_info.args){
 					if(template_arg.is<TypeInfo::VoidableID>()){
 						builder += this->printType(template_arg.as<TypeInfo::VoidableID>(), context);
 
@@ -1170,7 +1422,7 @@ namespace pcit::panther{
 					}
 
 
-					if(i + 1 < struct_template_deduce_info.args.size()){
+					if(i + 1 < struct_template_deducer_info.args.size()){
 						builder += ", ";
 					}
 				
@@ -1480,6 +1732,8 @@ namespace pcit::panther{
 				);
 			} break;
 
+
+
 			case BaseType::Kind::STRUCT: {
 				const BaseType::Struct& struct_type = this->getStruct(id.structID());
 
@@ -1777,6 +2031,7 @@ namespace pcit::panther{
 			} break;
 
 			case BaseType::Kind::ARRAY_DEDUCER:   case BaseType::Kind::ARRAY_REF_DEDUCER:
+			case BaseType::Kind::ALIAS_TEMPLATE:  case BaseType::Kind::ALIAS_TEMPLATE_DEDUCER:
 			case BaseType::Kind::STRUCT_TEMPLATE: case BaseType::Kind::STRUCT_TEMPLATE_DEDUCER:
 			case BaseType::Kind::TYPE_DEDUCER:    case BaseType::Kind::INTERFACE: {
 				evo::debugFatalBreak("Invalid to check with this type");
@@ -2084,6 +2339,61 @@ namespace pcit::panther{
 
 		return BaseType::ID(BaseType::Kind::DISTINCT_ALIAS, new_distinct_alias.get());
 	}
+
+
+
+	//////////////////////////////////////////////////////////////////////
+	// template aliases
+
+	auto TypeManager::getAliasTemplate(BaseType::AliasTemplate::ID id) const -> const BaseType::AliasTemplate& {
+		const auto lock = std::scoped_lock(this->alias_templates_lock);
+		return this->alias_templates[id];
+	}
+
+	auto TypeManager::getAliasTemplate(BaseType::AliasTemplate::ID id) -> BaseType::AliasTemplate& {
+		const auto lock = std::scoped_lock(this->alias_templates_lock);
+		return this->alias_templates[id];
+	}
+
+
+	auto TypeManager::createAliasTemplate(BaseType::AliasTemplate&& new_type) -> BaseType::ID {
+		this->alias_templates_lock.lock();
+
+		const BaseType::AliasTemplate::ID new_alias_template = this->alias_templates.emplace_back(
+			new_type.sourceID,
+			new_type.name,
+			new_type.parent,
+			std::move(new_type.params),
+			new_type.minNumTemplateArgs
+		);
+
+		this->alias_templates_lock.unlock();
+
+		return BaseType::ID(BaseType::Kind::ALIAS_TEMPLATE, new_alias_template.get());
+	}
+
+
+	//////////////////////////////////////////////////////////////////////
+	// template alias deducers
+
+	auto TypeManager::getAliasTemplateDeducer(BaseType::AliasTemplateDeducer::ID id) const
+	-> const BaseType::AliasTemplateDeducer& {
+		const auto lock = std::scoped_lock(this->alias_template_deducers_lock);
+		return this->alias_template_deducers[id];
+	}
+
+
+	auto TypeManager::createAliasTemplateDeducer(BaseType::AliasTemplateDeducer&& new_type) -> BaseType::ID {
+		this->alias_template_deducers_lock.lock();
+
+		const BaseType::AliasTemplateDeducer::ID new_struct =
+			this->alias_template_deducers.emplace_back(std::move(new_type));
+
+		this->alias_template_deducers_lock.unlock();
+
+		return BaseType::ID(BaseType::Kind::ALIAS_TEMPLATE_DEDUCER, new_struct.get());
+	}
+
 
 
 	//////////////////////////////////////////////////////////////////////
@@ -2443,6 +2753,10 @@ namespace pcit::panther{
 				return true;
 			} break;
 
+			case BaseType::Kind::ALIAS_TEMPLATE_DEDUCER: {
+				return true;
+			} break;
+
 			case BaseType::Kind::STRUCT: {
 				const BaseType::Struct& struct_type = this->getStruct(id.structID());
 
@@ -2524,6 +2838,8 @@ namespace pcit::panther{
 			case BaseType::Kind::ARRAY_REF_DEDUCER:       return false;
 			case BaseType::Kind::ALIAS:                   return true;
 			case BaseType::Kind::DISTINCT_ALIAS:          return true;
+			case BaseType::Kind::ALIAS_TEMPLATE:          return false;
+			case BaseType::Kind::ALIAS_TEMPLATE_DEDUCER:  return false;
 			case BaseType::Kind::STRUCT:                  return true;
 			case BaseType::Kind::STRUCT_TEMPLATE:         return false;
 			case BaseType::Kind::STRUCT_TEMPLATE_DEDUCER: return false;
@@ -2673,6 +2989,14 @@ namespace pcit::panther{
 			case BaseType::Kind::DISTINCT_ALIAS: {
 				const BaseType::DistinctAlias& distinct_alias = this->getDistinctAlias(id.distinctAliasID());
 				return this->numBytes(distinct_alias.underlyingType, include_end_padding);
+			} break;
+
+			case BaseType::Kind::ALIAS_TEMPLATE: {
+				evo::debugFatalBreak("Cannot get size of Template Alias");
+			} break;
+
+			case BaseType::Kind::ALIAS_TEMPLATE_DEDUCER: {
+				evo::debugFatalBreak("Cannot get size of Template Alias Deducer");
 			} break;
 
 			case BaseType::Kind::STRUCT: {
@@ -2924,6 +3248,14 @@ namespace pcit::panther{
 				return this->numBits(distinct_alias.underlyingType, include_end_padding);
 			} break;
 
+			case BaseType::Kind::ALIAS_TEMPLATE: {
+				evo::debugFatalBreak("Cannot get size of Template Alias");
+			} break;
+
+			case BaseType::Kind::ALIAS_TEMPLATE_DEDUCER: {
+				evo::debugFatalBreak("Cannot get size of Template Alias Deducer");
+			} break;
+
 			case BaseType::Kind::STRUCT: {
 				return this->numBytes(id, include_end_padding) * 8;
 			} break;
@@ -3153,6 +3485,14 @@ namespace pcit::panther{
 			case BaseType::Kind::DISTINCT_ALIAS: {
 				const BaseType::DistinctAlias& distinct_alias = this->getDistinctAlias(id.distinctAliasID());
 				return this->alignmentOf(distinct_alias.underlyingType);
+			} break;
+
+			case BaseType::Kind::ALIAS_TEMPLATE: {
+				evo::debugFatalBreak("Cannot get alignment of template alias");
+			} break;
+
+			case BaseType::Kind::ALIAS_TEMPLATE_DEDUCER: {
+				evo::debugFatalBreak("Cannot get alignment of template alias deducer");
 			} break;
 
 			case BaseType::Kind::STRUCT: {
@@ -4049,6 +4389,9 @@ namespace pcit::panther{
 				const BaseType::DistinctAlias& distinct_alias_info = this->getDistinctAlias(id.distinctAliasID());
 				return this->getUnderlyingType(distinct_alias_info.underlyingType);
 			} break;
+			case BaseType::Kind::ALIAS_TEMPLATE:  evo::debugFatalBreak("Cannot get underlying type of this kind");
+			case BaseType::Kind::ALIAS_TEMPLATE_DEDUCER: 
+				evo::debugFatalBreak("Cannot get underlying type of this kind");
 			case BaseType::Kind::STRUCT:          return this->getOrCreateTypeInfo(TypeInfo(id));
 			case BaseType::Kind::STRUCT_TEMPLATE: evo::debugFatalBreak("Cannot get underlying type of this kind");
 			case BaseType::Kind::STRUCT_TEMPLATE_DEDUCER:

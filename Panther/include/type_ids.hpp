@@ -180,6 +180,14 @@ namespace pcit::panther::BaseType{
 		using core::UniqueID<uint32_t, DistinctAliasID>::UniqueID; 
 	};
 
+	struct AliasTemplateID : public core::UniqueID<uint32_t, struct AliasTemplateID> {
+		using core::UniqueID<uint32_t, AliasTemplateID>::UniqueID; 
+	};
+
+	struct AliasTemplateDeducerID : public core::UniqueID<uint32_t, struct AliasTemplateDeducerID> {
+		using core::UniqueID<uint32_t, AliasTemplateDeducerID>::UniqueID; 
+	};
+
 	struct StructID : public core::UniqueID<uint32_t, struct StructID> {
 		using core::UniqueID<uint32_t, StructID>::UniqueID; 
 	};
@@ -324,6 +332,31 @@ namespace pcit::core{
 		}
 
 		static constexpr auto has_value(const panther::BaseType::DistinctAliasID& id) -> bool {
+			return id.get() != std::numeric_limits<uint32_t>::max();
+		}
+	};
+
+
+	template<>
+	struct OptionalInterface<panther::BaseType::AliasTemplateID>{
+		static constexpr auto init(panther::BaseType::AliasTemplateID* id) -> void {
+			std::construct_at(id, std::numeric_limits<uint32_t>::max());
+		}
+
+		static constexpr auto has_value(const panther::BaseType::AliasTemplateID& id) -> bool {
+			return id.get() != std::numeric_limits<uint32_t>::max();
+		}
+	};
+
+
+
+	template<>
+	struct OptionalInterface<panther::BaseType::AliasTemplateDeducerID>{
+		static constexpr auto init(panther::BaseType::AliasTemplateDeducerID* id) -> void {
+			std::construct_at(id, std::numeric_limits<uint32_t>::max());
+		}
+
+		static constexpr auto has_value(const panther::BaseType::AliasTemplateDeducerID& id) -> bool {
 			return id.get() != std::numeric_limits<uint32_t>::max();
 		}
 	};
@@ -603,6 +636,40 @@ namespace std{
 		public:
 			using pcit::core::Optional<pcit::panther::BaseType::DistinctAliasID>::Optional;
 			using pcit::core::Optional<pcit::panther::BaseType::DistinctAliasID>::operator=;
+	};
+
+
+
+	template<>
+	struct hash<pcit::panther::BaseType::AliasTemplateID>{
+		auto operator()(const pcit::panther::BaseType::AliasTemplateID& id) const noexcept -> size_t {
+			return hash<uint32_t>{}(id.get());
+		};
+	};
+	template<>
+	class optional<pcit::panther::BaseType::AliasTemplateID>
+		: public pcit::core::Optional<pcit::panther::BaseType::AliasTemplateID>{
+
+		public:
+			using pcit::core::Optional<pcit::panther::BaseType::AliasTemplateID>::Optional;
+			using pcit::core::Optional<pcit::panther::BaseType::AliasTemplateID>::operator=;
+	};
+
+
+
+	template<>
+	struct hash<pcit::panther::BaseType::AliasTemplateDeducerID>{
+		auto operator()(const pcit::panther::BaseType::AliasTemplateDeducerID& id) const noexcept -> size_t {
+			return hash<uint32_t>{}(id.get());
+		};
+	};
+	template<>
+	class optional<pcit::panther::BaseType::AliasTemplateDeducerID>
+		: public pcit::core::Optional<pcit::panther::BaseType::AliasTemplateDeducerID>{
+
+		public:
+			using pcit::core::Optional<pcit::panther::BaseType::AliasTemplateDeducerID>::Optional;
+			using pcit::core::Optional<pcit::panther::BaseType::AliasTemplateDeducerID>::operator=;
 	};
 
 

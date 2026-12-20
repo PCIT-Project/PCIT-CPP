@@ -79,6 +79,7 @@ namespace pcit::panther{
 			[[nodiscard]] auto instr_non_local_var_delete(const Instruction::NonLocalVarDelete& instr) -> Result;
 			[[nodiscard]] auto instr_when_cond(const Instruction::WhenCond& instr) -> Result;
 			[[nodiscard]] auto instr_alias(const Instruction::Alias& instr) -> Result;
+			[[nodiscard]] auto instr_alias_template(const Instruction::AliasTemplate& instr) -> Result;
 
 			template<bool IS_INSTANTIATION>
 			[[nodiscard]] auto instr_struct_decl(const Instruction::StructDecl<IS_INSTANTIATION>& instr) -> Result;
@@ -1201,7 +1202,15 @@ namespace pcit::panther{
 				bool requires_pub
 			) -> void;
 			auto return_struct_instantiation(
+				SymbolProc::StructInstantiationID instantiation_id,
+				const BaseType::AliasTemplate::Instantiation& instantiation,
+				bool requires_pub
+			) -> void;
+			auto return_struct_instantiation(
 				SymbolProc::StructInstantiationID instantiation_id, BaseType::StructTemplateDeducer::ID deducer_id
+			) -> void;
+			auto return_struct_instantiation(
+				SymbolProc::StructInstantiationID instantiation_id, BaseType::AliasTemplateDeducer::ID deducer_id
 			) -> void;
 
 
@@ -1766,6 +1775,15 @@ namespace pcit::panther{
 				return Diagnostic::Location::get(distinct_alias_type, this->context);
 			}
 
+			[[nodiscard]] auto get_location(BaseType::AliasTemplate::ID alias_template_id) const
+			-> Diagnostic::Location {
+				return Diagnostic::Location::get(alias_template_id, this->context);
+			}
+			[[nodiscard]] auto get_location(const BaseType::AliasTemplate& alias_template_type) const
+			-> Diagnostic::Location {
+				return Diagnostic::Location::get(alias_template_type, this->context);
+			}
+
 			[[nodiscard]] auto get_location(BaseType::Struct::ID struct_id) const -> Diagnostic::Location {
 				return Diagnostic::Location::get(struct_id, this->context);
 			}
@@ -1806,14 +1824,14 @@ namespace pcit::panther{
 				);
 			}
 
-			[[nodiscard]] auto get_location(sema::StructTemplateAlias::ID struct_template_alias_id) const
+			[[nodiscard]] auto get_location(sema::StructAliasTemplate::ID struct_alias_template_id) const
 			-> Diagnostic::Location {
-				const sema::StructTemplateAlias& struct_template_alias =
-					this->context.sema_buffer.getStructTemplateAlias(struct_template_alias_id);
+				const sema::StructAliasTemplate& struct_alias_template =
+					this->context.sema_buffer.getStructAliasTemplate(struct_alias_template_id);
 
 				return Diagnostic::Location::get(
-					struct_template_alias.ident,
-					this->context.getSourceManager()[struct_template_alias.sourceID]
+					struct_alias_template.ident,
+					this->context.getSourceManager()[struct_alias_template.sourceID]
 				);
 			}
 

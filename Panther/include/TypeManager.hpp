@@ -52,6 +52,8 @@ namespace pcit::panther{
 			ARRAY_REF_DEDUCER,
 			ALIAS,
 			DISTINCT_ALIAS,
+			ALIAS_TEMPLATE,
+			ALIAS_TEMPLATE_DEDUCER,
 			STRUCT,
 			STRUCT_TEMPLATE,
 			STRUCT_TEMPLATE_DEDUCER,
@@ -106,6 +108,16 @@ namespace pcit::panther{
 			[[nodiscard]] auto distinctAliasID() const -> DistinctAliasID {
 				evo::debugAssert(this->kind() == Kind::DISTINCT_ALIAS, "not a DistinctAlias");
 				return DistinctAliasID(this->_id);
+			}
+
+			[[nodiscard]] auto aliasTemplateID() const -> AliasTemplateID {
+				evo::debugAssert(this->kind() == Kind::ALIAS_TEMPLATE, "not a AliasTemplate");
+				return AliasTemplateID(this->_id);
+			}
+
+			[[nodiscard]] auto aliasTemplateDeducerID() const -> AliasTemplateDeducerID {
+				evo::debugAssert(this->kind() == Kind::ALIAS_TEMPLATE_DEDUCER, "not a AliasTemplateDeducer");
+				return AliasTemplateDeducerID(this->_id);
 			}
 
 			[[nodiscard]] auto structID() const -> StructID {
@@ -175,6 +187,8 @@ namespace pcit::panther{
 			explicit ID(ArrayRefDeducerID id)         : _kind(Kind::ARRAY_REF_DEDUCER),          _id(id.get()) {}
 			explicit ID(AliasID id)                   : _kind(Kind::ALIAS),                      _id(id.get()) {}
 			explicit ID(DistinctAliasID id)           : _kind(Kind::DISTINCT_ALIAS),             _id(id.get()) {}
+			explicit ID(AliasTemplateID id)           : _kind(Kind::ALIAS_TEMPLATE),             _id(id.get()) {}
+			explicit ID(AliasTemplateDeducerID id)    : _kind(Kind::ALIAS_TEMPLATE_DEDUCER),     _id(id.get()) {}
 			explicit ID(StructID id)                  : _kind(Kind::STRUCT),                     _id(id.get()) {}
 			explicit ID(StructTemplateID id)          : _kind(Kind::STRUCT_TEMPLATE),            _id(id.get()) {}
 			explicit ID(StructTemplateDeducerID id)   : _kind(Kind::STRUCT_TEMPLATE_DEDUCER),    _id(id.get()) {}
@@ -603,12 +617,17 @@ namespace pcit::panther{
 			TypeInfoID aliasedType;
 			bool isPrivate;
 
+			std::optional<AliasTemplateID> templateID = std::nullopt; // nullopt if not instantiated
+			uint32_t instantiation = std::numeric_limits<uint32_t>::max(); // uint32_t max if not instantiation
+
 			[[nodiscard]] auto isPTHRSourceType() const -> bool { return this->sourceID.is<SourceID>(); }
 			[[nodiscard]] auto isCFamilyType() const -> bool { return this->sourceID.is<CFamilySourceID>(); }
 			[[nodiscard]] auto isBuiltinType() const -> bool { return this->sourceID.is<BuiltinModuleID>(); }
 			[[nodiscard]] auto getName(const class panther::SourceManager& source_manager) const -> std::string_view;
 			[[nodiscard]] auto getPrintName(const class panther::SourceManager& source_manager) const
 				-> std::string_view;
+
+			[[nodiscard]] auto isInstantiation() const -> bool { return this->templateID.has_value(); }
 
 			[[nodiscard]] auto operator==(const Alias& rhs) const -> bool {
 				return this->sourceID == rhs.sourceID && this->name == rhs.name && this->parent == rhs.parent;
@@ -625,11 +644,16 @@ namespace pcit::panther{
 			TypeInfoID underlyingType;
 			bool isPrivate;
 
+			std::optional<AliasTemplateID> templateID = std::nullopt; // nullopt if not instantiated
+			uint32_t instantiation = std::numeric_limits<uint32_t>::max(); // uint32_t max if not instantiation
+
 			[[nodiscard]] auto isPTHRSourceType() const -> bool { return this->sourceID.is<SourceID>(); }
 			[[nodiscard]] auto isBuiltinType() const -> bool { return this->sourceID.is<BuiltinModuleID>(); }
 			[[nodiscard]] auto getName(const class panther::SourceManager& source_manager) const -> std::string_view;
 			[[nodiscard]] auto getPrintName(const class panther::SourceManager& source_manager) const
 				-> std::string_view;
+
+			[[nodiscard]] auto isInstantiation() const -> bool { return this->templateID.has_value(); }
 			
 			[[nodiscard]] auto operator==(const DistinctAlias& rhs) const -> bool {
 				return this->sourceID == rhs.sourceID
@@ -637,6 +661,97 @@ namespace pcit::panther{
 					&& this->parent == rhs.parent;
 			}
 		};
+
+
+		struct TemplateParam{
+			std::optional<TypeInfoID> typeID;
+			evo::Variant<std::monostate, sema::Expr, TypeInfoVoidableID> defaultValue; // monostate if no default
+
+			[[nodiscard]] auto isType() const -> bool { return this->typeID.has_value() == false; }
+			[[nodiscard]] auto isExpr() const -> bool { return this->typeID.has_value(); }
+
+			[[nodiscard]] auto operator==(const TemplateParam& rhs) const -> bool {
+				return this->typeID == rhs.typeID;
+			};
+		};
+
+
+
+		struct AliasTemplate{
+			using ID = AliasTemplateID;
+			using Arg = evo::Variant<TypeInfoVoidableID, core::GenericValue>;
+
+			struct Instantiation{
+				std::atomic<std::optional<SymbolProcID>> symbolProcID{}; // nullopt means its being generated
+				evo::Variant<std::monostate, BaseType::Alias::ID, BaseType::DistinctAlias::ID> aliasID{}; // monostate means it's being worked on
+				std::atomic<bool> errored = false;
+
+				Instantiation() = default;
+				Instantiation(const Instantiation&) = delete;
+			};
+
+			SourceID sourceID;
+			Token::ID name;
+			std::optional<EncapsulatingSymbolID> parent;
+			evo::SmallVector<TemplateParam> params;
+			size_t minNumTemplateArgs;
+
+			[[nodiscard]] auto getName(const class panther::SourceManager& source_manager) const -> std::string_view;
+			[[nodiscard]] auto getPrintName(const class panther::SourceManager& source_manager) const
+				-> std::string_view;
+
+			[[nodiscard]] auto hasAnyDefaultParams() const -> bool {
+				return this->minNumTemplateArgs != this->params.size();
+			}
+
+			[[nodiscard]] auto operator==(const AliasTemplate& rhs) const -> bool {
+				return this->sourceID == rhs.sourceID
+					&& this->name == rhs.name
+					&& this->parent == rhs.parent;
+			}
+
+			struct InstantiationInfo{
+				Instantiation& instantiation;
+				std::optional<uint32_t> instantiationID; // only has value if it needs to be compiled
+
+				[[nodiscard]] auto needsToBeCompiled() const -> bool { return this->instantiationID.has_value(); }
+			};
+			[[nodiscard]] auto createOrLookupInstantiation(evo::SmallVector<Arg>&& args) -> InstantiationInfo;
+
+
+			[[nodiscard]] auto getInstantiationArgs(uint32_t instantiation_id) const -> evo::SmallVector<Arg>;
+
+
+			AliasTemplate(
+				SourceID _sourceID,
+				Token::ID _name,
+				std::optional<EncapsulatingSymbolID> _parent,
+				evo::SmallVector<TemplateParam>&& _params,
+				size_t _minNumTemplateArgs
+			) :
+				sourceID(_sourceID),
+				name(_name),
+				parent(_parent),
+				params(std::move(_params)),
+				minNumTemplateArgs(_minNumTemplateArgs)
+			{}
+
+			private:
+				core::LinearStepAlloc<Instantiation, size_t> instantiations{};
+				std::unordered_map<evo::SmallVector<Arg>, Instantiation&> instantiation_map{};
+				mutable evo::SpinLock instantiation_lock{};
+		};
+
+
+		struct AliasTemplateDeducer{ // args may be deducers
+			using ID = AliasTemplateDeducerID;
+
+			SourceID instantiationSourceID;
+			AliasTemplate::ID aliasTemplateID;
+			evo::SmallVector<AliasTemplate::Arg> args;
+		};
+
+
 
 
 		struct Struct{
@@ -824,23 +939,12 @@ namespace pcit::panther{
 				Instantiation(const Instantiation&) = delete;
 			};
 
-			struct Param{
-				const AST::Type& astType;
-				std::optional<TypeInfoID> typeID;
-				evo::Variant<std::monostate, sema::Expr, TypeInfoVoidableID> defaultValue; // monostate if no default
-
-				[[nodiscard]] auto isType() const -> bool { return this->typeID.has_value() == false; }
-				[[nodiscard]] auto isExpr() const -> bool { return this->typeID.has_value(); }
-
-				[[nodiscard]] auto operator==(const Param& rhs) const -> bool { return this->typeID == rhs.typeID; };
-			};
-
 
 			SourceID sourceID;
 			Token::ID identTokenID;
 			std::optional<EncapsulatingSymbolID> parent;
-			evo::SmallVector<Param> params;
-			size_t minNumTemplateArgs; // TODO(PERF): make sure this optimization actually improves perf
+			evo::SmallVector<TemplateParam> params;
+			size_t minNumTemplateArgs;
 			SymbolProcNamespace* namespacedMembers;
 			sema::ScopeLevel* scopeLevel = nullptr;
 
@@ -877,7 +981,7 @@ namespace pcit::panther{
 				SourceID source_id,
 				Token::ID ident_token_id,
 				std::optional<EncapsulatingSymbolID> _parent,
-				evo::SmallVector<Param>&& _params,
+				evo::SmallVector<TemplateParam>&& _params,
 				size_t min_num_template_args,
 				SymbolProcNamespace* namespaced_members
 			) : 
@@ -897,7 +1001,7 @@ namespace pcit::panther{
 
 
 
-		struct StructTemplateDeducer{ // args may be deducers or interfaces 
+		struct StructTemplateDeducer{ // args may be deducers
 			using ID = StructTemplateDeducerID;
 
 			SourceID instantiationSourceID;
@@ -1378,6 +1482,15 @@ namespace pcit::panther{
 			[[nodiscard]] auto getDistinctAlias(BaseType::DistinctAlias::ID id) const -> const BaseType::DistinctAlias&;
 			[[nodiscard]] auto getDistinctAlias(BaseType::DistinctAlias::ID id)       ->       BaseType::DistinctAlias&;
 			[[nodiscard]] auto createDistinctAlias(BaseType::DistinctAlias&& new_type) -> BaseType::ID;
+
+			[[nodiscard]] auto getAliasTemplate(BaseType::AliasTemplate::ID id) const -> const BaseType::AliasTemplate&;
+			[[nodiscard]] auto getAliasTemplate(BaseType::AliasTemplate::ID id)       ->       BaseType::AliasTemplate&;
+			[[nodiscard]] auto createAliasTemplate(BaseType::AliasTemplate&& new_type) -> BaseType::ID;
+
+			[[nodiscard]] auto getAliasTemplateDeducer(BaseType::AliasTemplateDeducer::ID id) const
+				-> const BaseType::AliasTemplateDeducer&;
+			[[nodiscard]] auto createAliasTemplateDeducer(BaseType::AliasTemplateDeducer&& new_type)
+				-> BaseType::ID;
 
 			[[nodiscard]] auto getStruct(BaseType::Struct::ID id) const -> const BaseType::Struct&;
 			[[nodiscard]] auto getStruct(BaseType::Struct::ID id)       ->       BaseType::Struct&;
@@ -1886,6 +1999,13 @@ namespace pcit::panther{
 
 			core::LinearStepAlloc<BaseType::DistinctAlias, BaseType::DistinctAlias::ID> distinct_aliases{};
 			mutable evo::SpinLock distinct_aliases_lock{};
+
+			core::LinearStepAlloc<BaseType::AliasTemplate, BaseType::AliasTemplate::ID> alias_templates{};
+			mutable evo::SpinLock alias_templates_lock{};
+
+			core::LinearStepAlloc<BaseType::AliasTemplateDeducer, BaseType::AliasTemplateDeducer::ID>
+				alias_template_deducers{};
+			mutable evo::SpinLock alias_template_deducers_lock{};
 
 			core::LinearStepAlloc<BaseType::Struct, BaseType::Struct::ID> structs{};
 			mutable evo::SpinLock structs_lock{};

@@ -184,6 +184,22 @@ namespace pcit::panther{
 			}
 
 
+			//////////////////
+			// AliasTemplate
+
+			[[nodiscard]] auto createAliasTemplate(auto&&... args) -> Instruction {
+				return Instruction(
+					Instruction::Kind::ALIAS_TEMPLATE,
+					this->alias_templatees.emplace_back(std::forward<decltype(args)>(args)...)
+				);
+			}
+
+			[[nodiscard]] auto getAliasTemplate(Instruction instr) const -> const Instruction::AliasTemplate& {
+				evo::debugAssert(instr.kind() == Instruction::Kind::ALIAS_TEMPLATE, "Not a AliasTemplate");
+				return this->alias_templatees[instr._index];
+			}
+
+
 
 			//////////////////
 			// StructDecl<true>
@@ -3571,6 +3587,7 @@ namespace pcit::panther{
 			core::SyncLinearStepAlloc<Instruction::NonLocalVarDelete, uint32_t> non_local_var_delete{};
 			core::SyncLinearStepAlloc<Instruction::WhenCond, uint32_t> when_conds{};
 			core::SyncLinearStepAlloc<Instruction::Alias, uint32_t> aliases{};
+			core::SyncLinearStepAlloc<Instruction::AliasTemplate, uint32_t> alias_templatees{};
 			core::SyncLinearStepAlloc<Instruction::StructDecl<true>, uint32_t> struct_decl_instantiations{};
 			core::SyncLinearStepAlloc<Instruction::StructDecl<false>, uint32_t> struct_decls{};
 			core::SyncLinearStepAlloc<Instruction::TemplateStructDecl, uint32_t> template_struct_decls{};

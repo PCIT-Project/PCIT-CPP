@@ -244,6 +244,7 @@ namespace pcit::panther::AST{
 
 	struct AliasDef{
 		Token::ID ident;
+		std::optional<Node> templatePack;
 		Node attributeBlock;
 		Node type;
 	};

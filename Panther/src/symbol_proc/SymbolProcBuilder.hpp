@@ -63,6 +63,18 @@ namespace pcit::panther{
 				evo::SmallVector<Diagnostic::Location>&& instantiation_locations
 			) -> evo::Result<SymbolProc::ID>;
 
+			// for alias
+			[[nodiscard]] auto buildTemplateInstance(
+				const SymbolProc& template_symbol_proc,
+				BaseType::AliasTemplate::Instantiation& instantiation,
+				sema::ScopeManager::Scope::ID sema_scope_id,
+				BaseType::AliasTemplate::ID alias_template_id,
+				uint32_t instantiation_id,
+				evo::SmallVector<Diagnostic::Location>&& instantiation_locations
+			) -> evo::Result<SymbolProc::ID>;
+
+
+
 			[[nodiscard]] auto buildInterfaceImplDeducer(
 				const BaseType::Interface::DeducerImpl& deducer_impl,
 				BaseType::Interface::Impl& created_impl,

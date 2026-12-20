@@ -221,9 +221,10 @@ namespace pcit::panther::AST{
 	}
 
 
-	auto ASTBuffer::createAliasDef(Token::ID ident, Node attributeBlock, Node type) -> Node {
+	auto ASTBuffer::createAliasDef(Token::ID ident, std::optional<Node> templatePack, Node attributeBlock, Node type)
+	-> Node {
 		evo::debugAssert(this->is_locked == false, "Cannot create as buffer is locked");
-		const uint32_t node_index = this->internal->alias_defs.emplace_back(ident, attributeBlock, type);
+		const uint32_t node_index = this->internal->alias_defs.emplace_back(ident, templatePack, attributeBlock, type);
 		return Node(Kind::ALIAS_DEF, node_index);
 	}
 	auto ASTBuffer::getAliasDef(const Node& node) const -> const AliasDef& {

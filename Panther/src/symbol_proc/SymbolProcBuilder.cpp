@@ -440,6 +440,74 @@ namespace pcit::panther{
 
 
 
+	auto SymbolProcBuilder::buildTemplateInstance(
+		const SymbolProc& template_symbol_proc,
+		BaseType::AliasTemplate::Instantiation& instantiation,
+		sema::ScopeManager::Scope::ID sema_scope_id,
+		BaseType::AliasTemplate::ID alias_template_id,
+		uint32_t instantiation_id,
+		evo::SmallVector<Diagnostic::Location>&& instantiation_locations
+	) -> evo::Result<SymbolProc::ID> {
+		const AST::ASTBuffer& ast_buffer = this->source.getASTBuffer();
+
+		const SymbolProc::ID symbol_proc_id = this->context.symbol_proc_manager.create_symbol_proc(
+			template_symbol_proc.ast_node,
+			template_symbol_proc.source_id,
+			template_symbol_proc.ident,
+			template_symbol_proc.parent
+		);
+		SymbolProc& symbol_proc = this->context.symbol_proc_manager.getSymbolProc(symbol_proc_id);
+		symbol_proc.instantiation_locations = std::move(instantiation_locations);
+
+		symbol_proc.sema_scope_id = sema_scope_id;
+
+		this->symbol_proc_infos.emplace_back(symbol_proc_id, symbol_proc);
+
+
+		///////////////////////////////////
+		// build alias def
+
+		const AST::AliasDef& alias_def = ast_buffer.getAliasDef(template_symbol_proc.ast_node);
+
+		evo::Result<evo::SmallVector<Instruction::AttributeParams>> attribute_params_info =
+			this->analyze_attributes(ast_buffer.getAttributeBlock(alias_def.attributeBlock));
+		if(attribute_params_info.isError()){ return evo::resultError; }
+
+		
+		const evo::Result<SymbolProc::TermInfoID> aliased_type =
+			this->analyze_type_term<false>(ast_buffer.getType(alias_def.type));
+		if(aliased_type.isError()){ return evo::resultError; }
+
+		this->add_instruction(
+			this->context.symbol_proc_manager.createAlias(
+				alias_def,
+				std::move(attribute_params_info.value()),
+				aliased_type.value(),
+				&instantiation,
+				alias_template_id,
+				instantiation_id
+			)
+		);
+
+
+		///////////////////////////////////
+		// done
+
+		symbol_proc.term_infos.resize(this->get_current_symbol().num_term_infos);
+		symbol_proc.type_ids.resize(this->get_current_symbol().num_type_ids);
+		symbol_proc.struct_instantiations.resize(this->get_current_symbol().num_struct_instantiations);
+
+		this->symbol_proc_infos.pop_back();
+
+
+		return symbol_proc_id;
+	}
+
+
+
+
+
+
 	auto SymbolProcBuilder::buildInterfaceImplDeducer(
 		const BaseType::Interface::DeducerImpl& deducer_impl,
 		BaseType::Interface::Impl& created_impl,
@@ -1249,33 +1317,50 @@ namespace pcit::panther{
 		const AST::AliasDef& alias_def = ast_buffer.getAliasDef(stmt);
 
 
-		{
-			const evo::Result<ShouldSkipSymbol> attrib_ntd_res = this->analyze_attribute_non_template_depeneded(
-				ast_buffer.getAttributeBlock(alias_def.attributeBlock), non_template_dependent_mode
-			);
-			if(attrib_ntd_res.isError()){ return evo::resultError; }
-			if(attrib_ntd_res.value()){ return evo::Result<>(); }
-		}
-
-
-		evo::Result<evo::SmallVector<Instruction::AttributeParams>> attribute_params_info = this->analyze_attributes(
-			ast_buffer.getAttributeBlock(alias_def.attributeBlock)
+		const evo::Result<ShouldSkipSymbol> attrib_ntd_res = this->analyze_attribute_non_template_depeneded(
+			ast_buffer.getAttributeBlock(alias_def.attributeBlock), non_template_dependent_mode
 		);
-		if(attribute_params_info.isError()){ return evo::resultError; }
-
-		
-		const evo::Result<SymbolProc::TermInfoID> aliased_type =
-			this->analyze_type_term<false>(ast_buffer.getType(alias_def.type));
-		if(aliased_type.isError()){ return evo::resultError; }
-
-		this->add_instruction(
-			this->context.symbol_proc_manager.createAlias(
-				alias_def, std::move(attribute_params_info.value()), aliased_type.value()
-			)
-		);
+		if(attrib_ntd_res.isError()){ return evo::resultError; }
+		if(attrib_ntd_res.value()){ return evo::Result<>(); }
 
 
 		SymbolProcInfo& current_symbol = this->get_current_symbol();
+
+		if(alias_def.templatePack.has_value()){
+			current_symbol.is_template = true;
+			evo::Result<evo::SmallVector<Instruction::TemplateParamInfo>> template_param_infos_res =
+				this->analyze_template_param_pack(ast_buffer.getTemplatePack(*alias_def.templatePack));
+
+			if(template_param_infos_res.isError()){ return evo::resultError; }
+
+			this->add_instruction(
+				this->context.symbol_proc_manager.createAliasTemplate(
+					alias_def, std::move(template_param_infos_res.value())
+				)
+			);
+
+		}else{
+			evo::Result<evo::SmallVector<Instruction::AttributeParams>> attribute_params_info =
+				this->analyze_attributes(ast_buffer.getAttributeBlock(alias_def.attributeBlock));
+			if(attribute_params_info.isError()){ return evo::resultError; }
+
+			
+			const evo::Result<SymbolProc::TermInfoID> aliased_type =
+				this->analyze_type_term<false>(ast_buffer.getType(alias_def.type));
+			if(aliased_type.isError()){ return evo::resultError; }
+
+			this->add_instruction(
+				this->context.symbol_proc_manager.createAlias(
+					alias_def,
+					std::move(attribute_params_info.value()),
+					aliased_type.value(),
+					nullptr,
+					std::nullopt,
+					std::nullopt
+				)
+			);
+		}
+
 
 		if(this->is_child_symbol() && this->symbol_scopes.back() != nullptr){
 			SymbolProcInfo& parent_symbol = this->get_parent_symbol();

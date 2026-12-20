@@ -80,7 +80,9 @@ namespace pcit::panther::AST{
 			[[nodiscard]] auto createFuncAliasDef(Token::ID ident, Node attributeBlock, Node type) -> Node;
 			[[nodiscard]] auto getFuncAliasDef(const Node& node) const -> const FuncAliasDef&;
 
-			[[nodiscard]] auto createAliasDef(Token::ID ident, Node attributeBlock, Node type) -> Node;
+			[[nodiscard]] auto createAliasDef(
+				Token::ID ident, std::optional<Node> templatePack, Node attributeBlock, Node type
+			) -> Node;
 			[[nodiscard]] auto getAliasDef(const Node& node) const -> const AliasDef&;
 
 

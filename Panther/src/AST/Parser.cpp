@@ -823,6 +823,18 @@ namespace pcit::panther{
 	auto Parser::parse_type_alias(const AST::Node& ident) -> Result {
 		if(this->assert_token(Token::Kind::KEYWORD_ALIAS).isError()){ return Result::Code::ERROR; }
 
+		const Result template_pack_result = this->parse_template_pack();
+		auto template_pack = std::optional<AST::Node>();
+		switch(template_pack_result.code()){
+			case Result::Code::SUCCESS: {
+				template_pack = template_pack_result.value();
+			} break;
+
+			case Result::Code::WRONG_TYPE: break;
+			case Result::Code::ERROR: return Result::Code::ERROR;
+		}
+
+
 		const Result attributes = this->parse_attribute_block();
 		if(attributes.code() == Result::Code::ERROR){ return Result::Code::ERROR; }
 
@@ -834,7 +846,7 @@ namespace pcit::panther{
 		}
 
 		return this->source.ast_buffer.createAliasDef(
-			AST::ASTBuffer::getIdent(ident), attributes.value(), type.value()
+			AST::ASTBuffer::getIdent(ident), template_pack, attributes.value(), type.value()
 		);
 	}
 

@@ -1,6 +1,17 @@
 # Change Log
 
 <!---------------------------------->
+<a name="v0.0.451.0"></a>
+## v0.0.451.0
+
+### Panther
+- Added template aliases
+
+### Misc
+- Updated to [Panther-std v0.0.87.0](https://github.com/PCIT-Project/Panther-std/blob/main/CHANGELOG.md#v0.0.87.0)
+
+
+<!---------------------------------->
 <a name="v0.0.450.0"></a>
 ## v0.0.450.0
 

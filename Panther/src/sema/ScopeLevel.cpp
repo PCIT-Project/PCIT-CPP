@@ -351,6 +351,10 @@ namespace pcit::panther::sema{
 		return this->add_ident_default_impl(ident, id);
 	}
 
+	auto ScopeLevel::addIdent(std::string_view ident, BaseType::AliasTemplateID id) -> AddIdentResult {
+		return this->add_ident_default_impl(ident, id);
+	}
+
 	auto ScopeLevel::addIdent(std::string_view ident, BaseType::StructID id) -> AddIdentResult {
 		return this->add_ident_default_impl(ident, id);
 	}
@@ -371,7 +375,7 @@ namespace pcit::panther::sema{
 		return this->add_ident_default_impl(ident, id);
 	}
 
-	auto ScopeLevel::addIdent(std::string_view ident, sema::StructTemplateAliasID id) -> AddIdentResult {
+	auto ScopeLevel::addIdent(std::string_view ident, sema::StructAliasTemplateID id) -> AddIdentResult {
 		return this->add_ident_default_impl(ident, id);
 	}
 

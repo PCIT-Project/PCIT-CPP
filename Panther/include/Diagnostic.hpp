@@ -170,6 +170,13 @@ namespace pcit::panther{
 					const BaseType::DistinctAlias& distinct_alias_type, const class Context& context
 				) -> Location;
 
+				[[nodiscard]] static auto get(
+					BaseType::AliasTemplate::ID alias_template_id, const class Context& context
+				) -> Location;
+				[[nodiscard]] static auto get(
+					const BaseType::AliasTemplate& alias_template_type, const class Context& context
+				) -> Location;
+
 				[[nodiscard]] static auto get(BaseType::Struct::ID struct_id, const class Context& context)
 					-> Location;
 				[[nodiscard]] static auto get(const BaseType::Struct& struct_type, const class Context& context)

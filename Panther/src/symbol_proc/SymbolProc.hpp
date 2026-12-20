@@ -203,6 +203,16 @@ namespace pcit::panther{
 			const AST::AliasDef& alias_def;
 			evo::SmallVector<AttributeParams> attribute_params_info;
 			SymbolProcTermInfoID aliased_type;
+			BaseType::AliasTemplate::Instantiation* instantiation;
+			std::optional<BaseType::AliasTemplate::ID> alias_template_id;
+			std::optional<uint32_t> instantiation_id;
+
+			[[nodiscard]] auto isInstantiation() const -> bool { return this->instantiation != nullptr; }
+		};
+
+		struct AliasTemplate{
+			const AST::AliasDef& alias_def;
+			evo::SmallVector<TemplateParamInfo> template_param_infos;
 		};
 
 
@@ -1278,6 +1288,7 @@ namespace pcit::panther{
 			NON_LOCAL_VAR_DELETE,
 			WHEN_COND,
 			ALIAS,
+			ALIAS_TEMPLATE,
 			STRUCT_DECL_INSTANTIATION,
 			STRUCT_DECL,
 			STRUCT_DEF,
@@ -1818,7 +1829,12 @@ namespace pcit::panther{
 
 
 			struct StructInstantiationInfo{
-				evo::Variant<const BaseType::StructTemplate::Instantiation*, BaseType::StructTemplateDeducer::ID> id;
+				evo::Variant<
+					const BaseType::StructTemplate::Instantiation*,
+					const BaseType::AliasTemplate::Instantiation*,
+					BaseType::StructTemplateDeducer::ID,
+					BaseType::AliasTemplateDeducer::ID
+				> id;
 				bool requires_pub;
 			};
 
