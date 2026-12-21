@@ -3176,15 +3176,7 @@ namespace pcit::panther{
 
 
 		auto types = evo::SmallVector<SymbolProc::TypeID>();
-		types.reserve(size_t(for_stmt.index.has_value()) + for_stmt.values.size());
-
-		if(for_stmt.index.has_value()){
-			const evo::Result<SymbolProc::TypeID> index_type =
-				this->analyze_type<true>(this->source.getASTBuffer().getType(for_stmt.index->type));
-			if(index_type.isError()){ return evo::resultError; }
-
-			types.emplace_back(index_type.value());
-		}
+		types.reserve(for_stmt.values.size());
 
 		for(const AST::For::Param& value : for_stmt.values){
 			const evo::Result<SymbolProc::TypeID> value_type =
@@ -3212,15 +3204,7 @@ namespace pcit::panther{
 
 
 		if(is_unroll){
-			if(for_stmt.index.has_value()){
-				this->add_instruction(
-					this->context.symbol_proc_manager.createBeginForUnroll(for_stmt, iterables, types[0])
-				);
-			}else{
-				this->add_instruction(
-					this->context.symbol_proc_manager.createBeginForUnroll(for_stmt, iterables, std::nullopt)
-				);
-			}
+			this->add_instruction(this->context.symbol_proc_manager.createBeginForUnroll(for_stmt, iterables));
 
 			const Instruction& cond_instr = this->add_instruction(
 				this->context.symbol_proc_manager.createForUnrollCond(

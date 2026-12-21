@@ -623,7 +623,6 @@ namespace pcit::panther{
 		struct BeginForUnroll{
 			const AST::For& for_stmt;
 			evo::SmallVector<SymbolProcTermInfoID> iterables;
-			std::optional<SymbolProcTypeID> index_type_id;
 		};
 
 		struct ForUnrollCond{

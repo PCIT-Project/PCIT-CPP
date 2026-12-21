@@ -186,7 +186,6 @@ namespace pcit::panther::AST{
 			[[nodiscard]] auto createFor(
 				Token::ID keyword,
 				evo::SmallVector<Node>&& iterables,
-				std::optional<For::Param> index, // nullopt means `_`
 				evo::SmallVector<For::Param>&& values,
 				Node attributeBlock,
 				Node block,

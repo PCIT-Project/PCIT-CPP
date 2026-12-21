@@ -3269,53 +3269,17 @@ namespace pcit::panther{
 				}
 
 
-				auto index = std::optional<pir::Expr>();
-				auto index_type = std::optional<pir::Type>();
 				auto value_params = evo::SmallVector<pir::Expr>();
-
-				if(for_stmt.hasIndex){
-					index_type = this->get_type<false, false>(for_stmt.params[0].typeID).type;
-
-					index = this->handler.createAlloca(
-						*index_type,
+				for(const sema::For::Param& param : for_stmt.params){
+					const pir::Expr pir_expr = this->handler.createAlloca(
+						this->module.createPtrType(),
 						this->name(
-							"FOR_PARAM_INDEX.{}.ALLOCA",
-							this->current_source->getTokenBuffer()[for_stmt.params[0].ident].getString()
+							"FOR_PARAM.{}.ALLOCA", this->current_source->getTokenBuffer()[param.ident].getString()
 						)
 					);
 
-					this->local_func_exprs.emplace(for_stmt.params[0].expr, *index);
-
-
-					this->handler.createStore(
-						*index, this->handler.createNumber(*index_type, core::GenericInt(index_type->getWidth(), 0))
-					);
-
-					for(size_t i = 1; i < for_stmt.params.size(); i+=1){
-						const pir::Expr pir_expr = this->handler.createAlloca(
-							this->module.createPtrType(),
-							this->name(
-								"FOR_PARAM.{}.ALLOCA",
-								this->current_source->getTokenBuffer()[for_stmt.params[i].ident].getString()
-							)
-						);
-
-						value_params.emplace_back(pir_expr);
-						this->local_func_exprs.emplace(for_stmt.params[i].expr, pir_expr);
-					}
-
-				}else{
-					for(const sema::For::Param& param : for_stmt.params){
-						const pir::Expr pir_expr = this->handler.createAlloca(
-							this->module.createPtrType(),
-							this->name(
-								"FOR_PARAM.{}.ALLOCA", this->current_source->getTokenBuffer()[param.ident].getString()
-							)
-						);
-
-						value_params.emplace_back(pir_expr);
-						this->local_func_exprs.emplace(param.expr, pir_expr);
-					}
+					value_params.emplace_back(pir_expr);
+					this->local_func_exprs.emplace(param.expr, pir_expr);
 				}
 
 
@@ -3412,52 +3376,13 @@ namespace pcit::panther{
 					this->push_scope_level("", evo::SmallVector<pir::Expr>(), cond_block, end_block, true);
 				}
 
-				if(for_stmt.hasIndex){
-					const bool index_type_is_unsigned =
-						this->context.getTypeManager().isUnsignedIntegral(for_stmt.params[0].typeID);
-
-					this->get_current_scope_level().defers.emplace_back(
-						[this, index, index_type, index_type_is_unsigned]() -> void {
-							const pir::Expr index_load =
-								this->handler.createLoad(*index, *index_type, this->name("FOR.index"));
-
-							const pir::Expr index_inc = this->handler.createAdd(
-								index_load,
-								this->handler.createNumber(*index_type, core::GenericInt(index_type->getWidth(), 1)),
-								!index_type_is_unsigned,
-								index_type_is_unsigned,
-								this->name("FOR.index_inc")
-							);
-
-							this->handler.createStore(*index, index_inc);
-						},
-						DeferItem::Targets{
-							.on_scope_end = true,
-							.on_return    = false,
-							.on_error     = false,
-							.on_continue  = true,
-							.on_break     = false,
-						}
-					);
-
-
-					if(this->data.getConfig().includeDebugInfo){
-						const sema::For::Param& param = for_stmt.params[0];
-
-						this->handler.createMetaLocalVar(
-							std::string(this->current_source->getTokenBuffer()[param.ident].getString()),
-							*index,
-							*this->get_type<false, true>(param.typeID).meta_type_id
-						);
-					}
-				}
 
 				for(size_t i = 0; const sema::For::Iterable& iterable : for_stmt.iterables){
 					EVO_DEFER([&](){ i += 1; });
 
 
 					if(this->data.getConfig().includeDebugInfo){
-						const sema::For::Param& param = for_stmt.params[i + size_t(for_stmt.hasIndex)];
+						const sema::For::Param& param = for_stmt.params[i];
 
 						this->handler.createMetaLocalVar(
 							std::string(this->current_source->getTokenBuffer()[param.ident].getString()),

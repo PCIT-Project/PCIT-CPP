@@ -633,7 +633,6 @@ namespace pcit::panther::sema{
 		evo::SmallVector<Iterable> iterables;
 		Token::ID forToken;
 		std::optional<Token::ID> label;
-		bool hasIndex;
 		evo::SmallVector<Param> params{};
 		StmtBlock block{};
 		std::optional<StmtBlock> elseBlock{};

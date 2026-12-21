@@ -1455,37 +1455,10 @@ namespace pcit::panther{
 		//////////////////
 		// parameters
 
-		if(this->expect_num_left(9).isError()){ return Result::Code::ERROR; }
+		if(this->expect_num_left(7).isError()){ return Result::Code::ERROR; }
 		if(this->expect_token(Token::lookupKind("["), "at beginning of for loop parameters block").isError()){
 			return Result::Code::ERROR;
 		}
-
-		auto index = std::optional<AST::For::Param>();
-
-		if(this->reader[this->reader.peek()].kind() == Token::lookupKind("_")){
-			this->reader.skip();
-
-		}else{
-			const Result ident = this->parse_ident();
-			if(this->check_result(ident, "identifier or `_` in for loop index parameter").isError()){
-				return Result::Code::ERROR;
-			}
-
-			if(this->expect_token(Token::lookupKind(":"), "after for loop index parameter identifier").isError()){
-				return Result::Code::ERROR;
-			}
-
-			const Result type = this->parse_type<TypeKind::EXPLICIT>();
-			if(this->check_result(type, "type of for loop index parameter").isError()){ return Result::Code::ERROR; }
-
-			index = AST::For::Param(AST::ASTBuffer::getIdent(ident.value()), type.value());
-		}
-
-		if(this->expect_num_left(7).isError()){ return Result::Code::ERROR; }
-		if(this->expect_token(Token::lookupKind(";"), "after for loop index parameter").isError()){
-			return Result::Code::ERROR;
-		}
-
 
 		auto values = evo::SmallVector<AST::For::Param>();
 		values.reserve(iterables.size());
@@ -1622,7 +1595,7 @@ namespace pcit::panther{
 		// done
 
 		return this->source.ast_buffer.createFor(
-			keyword, std::move(iterables), index, std::move(values), attributes.value(), block.value(), else_block
+			keyword, std::move(iterables), std::move(values), attributes.value(), block.value(), else_block
 		);
 	}
 

@@ -452,7 +452,6 @@ namespace pcit::panther::AST{
 	auto ASTBuffer::createFor(
 		Token::ID keyword,
 		evo::SmallVector<Node>&& iterables,
-		std::optional<For::Param> index, // nullopt means `_`
 		evo::SmallVector<For::Param>&& values,
 		Node attributeBlock,
 		Node block,
@@ -460,7 +459,7 @@ namespace pcit::panther::AST{
 	) -> Node {
 		evo::debugAssert(this->is_locked == false, "Cannot create as buffer is locked");
 		const uint32_t node_index = this->internal->fors.emplace_back(
-			keyword, std::move(iterables), index, std::move(values), attributeBlock, block, elseBlock
+			keyword, std::move(iterables), std::move(values), attributeBlock, block, elseBlock
 		);
 		return Node(Kind::FOR, node_index);
 	}

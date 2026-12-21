@@ -1457,30 +1457,6 @@ namespace pthr{
 					this->indenter.pop();
 
 					this->indenter.print_arrow();
-					this->print_minor_header("Index");
-					if(for_loop.index.has_value()){
-						this->printer.println();
-						{
-							this->indenter.push();
-								
-							this->indenter.print_arrow();
-							this->print_minor_header("Identifier");
-							this->printer.print(" ");
-							this->print_ident(for_loop.index->ident);
-
-							this->indenter.print_end();
-							this->print_minor_header("Type");
-							this->printer.print(" ");
-							this->print_type(this->source.getASTBuffer().getType(for_loop.index->type));
-							this->printer.println();
-
-							this->indenter.pop();
-						}
-					}else{
-						this->printer.printGray("{DISCARDED}\n");
-					}
-
-					this->indenter.print_arrow();
 					this->print_minor_header("Values");
 					this->printer.println();
 					{

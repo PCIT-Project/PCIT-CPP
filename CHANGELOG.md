@@ -1,6 +1,18 @@
 # Change Log
 
 <!---------------------------------->
+<a name="v0.0.452.0"></a>
+## v0.0.452.0
+
+### Panther
+- Removed for loop indexing
+	- Use `std.ranageFor()` / `std.reverseRanageFor()` or manual creation of variable with a `defer` to increment / decrement
+
+### Misc
+- Updated to [Panther-std v0.0.88.0](https://github.com/PCIT-Project/Panther-std/blob/main/CHANGELOG.md#v0.0.88.0)
+
+
+<!---------------------------------->
 <a name="v0.0.451.0"></a>
 ## v0.0.451.0
 

@@ -8682,19 +8682,6 @@ namespace pcit::panther{
 		}
 
 
-		auto index_type_id = std::optional<TypeInfo::ID>();
-		if(instr.for_stmt.index.has_value()){
-			const TypeInfo::VoidableID got_index_type_id = this->get_type(instr.types[0]);
-
-			if(this->context.getTypeManager().isIntegral(got_index_type_id) == false){
-				this->emit_error("Index of [for] loop must be integral", instr.for_stmt.index->type);
-			}
-
-			index_type_id = got_index_type_id.asTypeID();
-		}
-
-
-
 		BaseType::Interface* interface_iterable            = nullptr;
 		BaseType::Interface* interface_iterable_ref        = nullptr;
 		BaseType::Interface* interface_iterable_mut_ref    = nullptr;
@@ -9166,10 +9153,7 @@ namespace pcit::panther{
 				this->context.getTypeManager().getTypeInfo(get_func_ret_type).copyWithPoppedQualifier()
 			);
 
-			const TypeInfo::VoidableID got_type_id =
-				this->get_type(instr.types[i + size_t(instr.for_stmt.index.has_value())]);
-
-
+			const TypeInfo::VoidableID got_type_id = this->get_type(instr.types[i]);
 
 
 			const auto for_param_type_mismatch = [&]() -> void {
@@ -9262,7 +9246,7 @@ namespace pcit::panther{
 
 
 		const sema::For::ID sema_for_id = this->context.sema_buffer.createFor(
-			std::move(iterables), instr.for_stmt.keyword, for_block.label, index_type_id.has_value()
+			std::move(iterables), instr.for_stmt.keyword, for_block.label
 		);
 		this->get_current_scope_level().stmtBlock().emplace_back(sema_for_id);
 		this->symbol_proc.extra_info.as<SymbolProc::FuncInfo>().subscopes.emplace(sema_for_id);
@@ -9272,21 +9256,6 @@ namespace pcit::panther{
 			this->push_scope_level(sema_for.block, *for_block.label, sema_for_id);
 		}else{
 			this->push_scope_level(&sema_for.block);
-		}
-
-
-		if(index_type_id.has_value()){
-			const std::string_view index_ident_str =
-				this->source.getTokenBuffer()[instr.for_stmt.index->ident].getString();
-
-			const sema::ForParam::ID created_sema_id =
-				this->context.sema_buffer.createForParam(instr.for_stmt.index->ident, *index_type_id, true, false);
-
-			if(this->add_ident_to_scope(index_ident_str, instr.for_stmt.index->ident, true, created_sema_id).isError()){
-				return Result::ERROR;
-			}
-
-			sema_for.params.emplace_back(instr.for_stmt.index->ident, *index_type_id, sema::Expr(created_sema_id));
 		}
 
 
@@ -9372,13 +9341,6 @@ namespace pcit::panther{
 			return Result::ERROR;
 		}
 
-		if(
-			instr.index_type_id.has_value()
-			&& this->context.getTypeManager().isIntegral(this->get_type(*instr.index_type_id)) == false
-		){
-			this->emit_error("Index of [for] loop must be integral", instr.for_stmt.index->type);
-			return Result::ERROR;
-		}
 
 		auto iterables_size = std::optional<size_t>();
 		for(size_t i = 0; SymbolProc::TermInfoID iterable_id : instr.iterables){
@@ -9448,8 +9410,7 @@ namespace pcit::panther{
 		for(size_t i = 0; const SymbolProc::TermInfoID& iterable_id : instr.iterables){
 			const TermInfo& iterable = this->get_term_info(iterable_id);
 
-			const TypeInfo::VoidableID for_param_type =
-				this->get_type(instr.types[i + size_t(instr.for_stmt.index.has_value())]);
+			const TypeInfo::VoidableID for_param_type = this->get_type(instr.types[i]);
 			const TypeInfo::ID variadic_param_type =
 				iterable.type_id.as<TermInfo::VariadicParamTypes>().type_ids[instr.get_index()];
 
@@ -9602,37 +9563,6 @@ namespace pcit::panther{
 				} break;
 			}
 		}
-
-		// add index to scope (if exists)
-		if(instr.for_stmt.index.has_value()){
-			const Token::ID index_ident_token_id = instr.for_stmt.index->ident;
-			const std::string_view index_ident_str = this->source.getTokenBuffer()[index_ident_token_id].getString();
-
-			const TypeInfo::ID index_type_id = this->get_type(instr.types[0]).asTypeID();
-			const BaseType::ID index_base_type_id =
-				this->context.getTypeManager().getTypeInfo(index_type_id).baseTypeID();
-
-			const unsigned index_type_num_bits = unsigned(this->context.getTypeManager().numBits(index_base_type_id));
-			const bool is_signed = this->context.getTypeManager().isSignedIntegral(index_base_type_id);
-
-			if(this->add_ident_to_scope(
-				index_ident_str,
-				index_ident_token_id,
-				true,
-				sema::ScopeLevel::ForUnrollIndexFlag{},
-				index_type_id,
-				sema::Expr(
-					this->context.sema_buffer.createIntValue(
-						core::GenericInt(index_type_num_bits, instr.get_index(), is_signed),
-						index_base_type_id
-					)
-				),
-				index_ident_token_id
-			).isError()){
-				return Result::ERROR;
-			}
-		}
-
 
 		this->get_current_scope_level().setIsLoopMainScope(sema::ScopeLevel::ForUnrollLoopID{});
 

@@ -374,7 +374,6 @@ namespace pcit::panther::AST{
 
 		Token::ID keyword;
 		evo::SmallVector<Node> iterables;
-		std::optional<Param> index; // nullopt means `_`
 		evo::SmallVector<Param> values;
 		Node attributeBlock;
 		Node block;

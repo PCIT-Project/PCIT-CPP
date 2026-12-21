@@ -718,12 +718,11 @@ namespace pcit::panther::sema{
 		evo::SmallVector<For::Iterable>&& iterables,
 		Token::ID forToken,
 		std::optional<Token::ID> label,
-		bool hasIndex,
 		evo::SmallVector<For::Param>&& params,
 		StmtBlock&& block
 	) -> For::ID {
 		return this->internal->fors.emplace_back(
-			std::move(iterables), forToken, label, hasIndex, std::move(params), std::move(block)
+			std::move(iterables), forToken, label, std::move(params), std::move(block)
 		);
 	}
 
