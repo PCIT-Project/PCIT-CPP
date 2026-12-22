@@ -1569,17 +1569,28 @@ namespace pcit::panther{
 			aliased_type_term.value_category == TermInfo::ValueCategory::TEMPLATE_TYPE
 			|| aliased_type_term.value_category == TermInfo::ValueCategory::TEMPLATE_TYPE_PUB_REQUIRED
 		){
-			const auto aliased_id = [&]() -> evo::Variant<sema::TemplatedStruct::ID, sema::StructAliasTemplate::ID> {
-				if(aliased_type_term.type_id.is<sema::TemplatedStruct::ID>()){
-					return aliased_type_term.type_id.as<sema::TemplatedStruct::ID>();
+			using AliasID =
+				evo::Variant<sema::TemplatedStruct::ID, sema::AliasOfTemplate::ID, BaseType::AliasTemplate::ID>;
+
+			const AliasID aliased_id = aliased_type_term.type_id.visit([&](const auto& type_id) -> AliasID {
+				using TypeIDType = std::decay_t<decltype(type_id)>;
+			
+				if constexpr(std::is_same<TypeIDType, sema::TemplatedStruct::ID>()){
+					return type_id;
+			
+				}else if constexpr(std::is_same<TypeIDType, sema::AliasOfTemplate::ID>()){
+					return type_id;
+
+				}else if constexpr(std::is_same<TypeIDType, BaseType::AliasTemplate::ID>()){
+					return type_id;
+			
 				}else{
-					return aliased_type_term.type_id.as<sema::StructAliasTemplate::ID>();
+					evo::debugFatalBreak("Unknown template type");
 				}
-			}();
+			});
 
-
-			const sema::StructAliasTemplate::ID struct_alias_template_id = 
-				this->context.sema_buffer.createStructAliasTemplate(
+			const sema::AliasOfTemplate::ID alias_of_template_id = 
+				this->context.sema_buffer.createAliasOfTemplate(
 					this->source.getID(),
 					instr.alias_def.ident,
 					this->scope.getCurrentEncapsulatingSymbolIfExists(),
@@ -1590,7 +1601,7 @@ namespace pcit::panther{
 				);
 
 			const std::string_view ident_str = this->source.getTokenBuffer()[instr.alias_def.ident].getString();
-			if(this->add_ident_to_scope(ident_str, instr.alias_def, true, struct_alias_template_id).isError()){
+			if(this->add_ident_to_scope(ident_str, instr.alias_def, true, alias_of_template_id).isError()){
 				return Result::ERROR;
 			}
 
@@ -22148,40 +22159,70 @@ namespace pcit::panther{
 			[&](const auto& type_id) -> TargetTemplateID {
 				using TypeIDType = std::decay_t<decltype(type_id)>;
 			
-				if constexpr(std::is_same<TypeIDType, sema::StructAliasTemplate::ID>()){
-					const sema::StructAliasTemplate* target_alias =
-						&this->context.getSemaBuffer().getStructAliasTemplate(type_id);
+				if constexpr(std::is_same<TypeIDType, sema::AliasOfTemplate::ID>()){
+					const sema::AliasOfTemplate* target_alias =
+						&this->context.getSemaBuffer().getAliasOfTemplate(type_id);
 
-					while(target_alias->aliasedID.is<sema::StructAliasTemplate::ID>()){
-						target_alias = &this->context.getSemaBuffer().getStructAliasTemplate(
-							target_alias->aliasedID.as<sema::StructAliasTemplate::ID>()
+					while(target_alias->aliasedID.is<sema::AliasOfTemplate::ID>()){
+						target_alias = &this->context.getSemaBuffer().getAliasOfTemplate(
+							target_alias->aliasedID.as<sema::AliasOfTemplate::ID>()
 						);
 					}
 
 
-					const sema::TemplatedStruct& sema_templated_struct =
-						this->context.getSemaBuffer().getTemplatedStruct(
-							target_alias->aliasedID.as<sema::TemplatedStruct::ID>()
+					if(target_alias->aliasedID.is<sema::TemplatedStruct::ID>()){
+						const sema::TemplatedStruct& sema_templated_struct =
+							this->context.getSemaBuffer().getTemplatedStruct(
+								target_alias->aliasedID.as<sema::TemplatedStruct::ID>()
+							);
+
+						BaseType::StructTemplate& struct_template = 
+							this->context.type_manager.getStructTemplate(sema_templated_struct.templateID);
+
+
+						min_num_template_args  = struct_template.minNumTemplateArgs;
+						template_params        = struct_template.params;
+						has_any_default_params = struct_template.hasAnyDefaultParams();
+						templated_symbol_proc  = &sema_templated_struct.symbolProc;
+						instantiation_source   = &this->context.source_manager[templated_symbol_proc->source_id];
+
+						{
+							const AST::ASTBuffer& ast_buffer = instantiation_source->getASTBuffer();
+							const AST::StructDef& ast_struct = ast_buffer.getStructDef(templated_symbol_proc->ast_node);
+
+							ast_template_pack = &ast_buffer.getTemplatePack(*ast_struct.templatePack);
+						}
+
+						return sema_templated_struct.templateID;
+						
+					}else{
+						const BaseType::AliasTemplate& alias_template_type =
+							this->context.getTypeManager().getAliasTemplate(
+								target_alias->aliasedID.as<BaseType::AliasTemplate::ID>()
+							);
+
+
+						const TypeInfo::ID alias_template_type_info_id = this->context.type_manager.getOrCreateTypeInfo(
+							TypeInfo(BaseType::ID(target_alias->aliasedID.as<BaseType::AliasTemplate::ID>()))
 						);
 
-					BaseType::StructTemplate& struct_template = 
-						this->context.type_manager.getStructTemplate(sema_templated_struct.templateID);
+						min_num_template_args  = alias_template_type.minNumTemplateArgs;
+						template_params        = alias_template_type.params;
+						has_any_default_params = alias_template_type.hasAnyDefaultParams();
+						templated_symbol_proc  = &this->context.symbol_proc_manager.getSymbolProc(
+							*this->context.symbol_proc_manager.getTypeSymbolProc(alias_template_type_info_id)
+						);
+						instantiation_source   = &this->context.source_manager[templated_symbol_proc->source_id];
 
+						{
+							const AST::ASTBuffer& ast_buffer = instantiation_source->getASTBuffer();
+							const AST::AliasDef& ast_alias = ast_buffer.getAliasDef(templated_symbol_proc->ast_node);
 
-					min_num_template_args  = struct_template.minNumTemplateArgs;
-					template_params        = struct_template.params;
-					has_any_default_params = struct_template.hasAnyDefaultParams();
-					templated_symbol_proc  = &sema_templated_struct.symbolProc;
-					instantiation_source   = &this->context.source_manager[templated_symbol_proc->source_id];
+							ast_template_pack = &ast_buffer.getTemplatePack(*ast_alias.templatePack);
+						}
 
-					{
-						const AST::ASTBuffer& ast_buffer = instantiation_source->getASTBuffer();
-						const AST::StructDef& ast_struct = ast_buffer.getStructDef(templated_symbol_proc->ast_node);
-
-						ast_template_pack = &ast_buffer.getTemplatePack(*ast_struct.templatePack);
+						return target_alias->aliasedID.as<BaseType::AliasTemplate::ID>();
 					}
-
-					return sema_templated_struct.templateID;
 			
 				}else if constexpr(std::is_same<TypeIDType, BaseType::AliasTemplate::ID>()){
 					const BaseType::AliasTemplate& alias_template_type =
@@ -22348,7 +22389,7 @@ namespace pcit::panther{
 							if(arg_term_info.type_id.is<sema::TemplatedStruct::ID>()){
 								return this->get_location(arg_term_info.type_id.as<sema::TemplatedStruct::ID>());
 							}else{
-								return this->get_location(arg_term_info.type_id.as<sema::StructAliasTemplate::ID>());
+								return this->get_location(arg_term_info.type_id.as<sema::AliasOfTemplate::ID>());
 							}
 						}();
 
@@ -26906,9 +26947,16 @@ namespace pcit::panther{
 
 						if(implements_result.has_value()){
 							if(implements_result.value() == false){
+								auto infos = evo::SmallVector<Diagnostic::Info>();
+								this->diagnostic_print_type_info(
+									interface_map_ptr_target_type_id.asTypeID(), infos,   "Target type:    "
+								);
+								this->diagnostic_print_type_info(got_interface_type_id, infos, "Interface type: ");
+
 								this->emit_error(
 									"Target type of interface pointer map doesn't implement the target interface",
-									instr.interface_map
+									instr.interface_map,
+									std::move(infos)
 								);
 								return Result::ERROR;
 							}
@@ -27055,7 +27103,7 @@ namespace pcit::panther{
 					if(term_info.type_id.is<sema::TemplatedStruct::ID>()){
 						return this->get_location(term_info.type_id.as<sema::TemplatedStruct::ID>());
 					}else{
-						return this->get_location(term_info.type_id.as<sema::StructAliasTemplate::ID>());
+						return this->get_location(term_info.type_id.as<sema::AliasOfTemplate::ID>());
 					}
 				}();
 
@@ -33010,12 +33058,12 @@ namespace pcit::panther{
 					return ReturnType(TermInfo(TermInfo::ValueCategory::TEMPLATE_TYPE, ident_id));
 				}
 
-			}else if constexpr(std::is_same<IdentIDType, sema::StructAliasTemplate::ID>()){
-				const sema::StructAliasTemplate& struct_alias_template = 
-					this->context.getSemaBuffer().getStructAliasTemplate(ident_id);
+			}else if constexpr(std::is_same<IdentIDType, sema::AliasOfTemplate::ID>()){
+				const sema::AliasOfTemplate& alias_of_template = 
+					this->context.getSemaBuffer().getAliasOfTemplate(ident_id);
 
 				if constexpr(SCOPE_ACCESS_REQUIREMENT == ScopeAccessRequirement::PUB){
-					if(struct_alias_template.isPrivate){
+					if(alias_of_template.isPrivate){
 						this->emit_error(
 							std::format("Alias \"{}\" has the `#private` attribute", ident_str),
 							ident,
@@ -33030,8 +33078,8 @@ namespace pcit::panther{
 
 				if constexpr(SCOPE_ACCESS_REQUIREMENT == ScopeAccessRequirement::NOT_PRIV){
 					if(
-						struct_alias_template.isPrivate
-						&& struct_alias_template.parent != this->scope.getCurrentTypeScopeIfExists()
+						alias_of_template.isPrivate
+						&& alias_of_template.parent != this->scope.getCurrentTypeScopeIfExists()
 					){
 						this->emit_error(
 							std::format(
@@ -33046,7 +33094,7 @@ namespace pcit::panther{
 					}
 				}
 
-				if(struct_alias_template.requiresPub){
+				if(alias_of_template.requiresPub){
 					return ReturnType(TermInfo(TermInfo::ValueCategory::TEMPLATE_TYPE_PUB_REQUIRED, ident_id));
 				}else{
 					return ReturnType(TermInfo(TermInfo::ValueCategory::TEMPLATE_TYPE, ident_id));
@@ -45776,7 +45824,7 @@ namespace pcit::panther{
 			}else if constexpr(std::is_same<TypeID, sema::TemplatedStruct::ID>()){
 				return "{TEMPLATED STRUCT}";
 
-			}else if constexpr(std::is_same<TypeID, sema::StructAliasTemplate::ID>()){
+			}else if constexpr(std::is_same<TypeID, sema::AliasOfTemplate::ID>()){
 				return "{STRUCT TEMPLATE ALIAS}";
 
 			}else if constexpr(std::is_same<TypeID, TemplateIntrinsicFunc::Kind>()){

@@ -121,7 +121,7 @@ namespace pcit::panther{
 			TypeInfo::VoidableID,           // TYPE
 			BaseType::AliasTemplate::ID,    // TEMPLATE_TYPE|TEMPLATE_TYPE_PUB_REQUIRED
 			sema::TemplatedStruct::ID,      // TEMPLATE_TYPE|TEMPLATE_TYPE_PUB_REQUIRED
-			sema::StructAliasTemplate::ID,  // TEMPLATE_TYPE|TEMPLATE_TYPE_PUB_REQUIRED
+			sema::AliasOfTemplate::ID,      // TEMPLATE_TYPE|TEMPLATE_TYPE_PUB_REQUIRED
 			TemplateIntrinsicFunc::Kind,    // TEMPLATE_INTRINSIC_FUNC
 			TaggedUnionFieldAccessor,       // TAGGED_UNION_FIELD_ACCESSOR
 			VariadicParamTypes,             // VARIADIC_PARAM
@@ -374,14 +374,14 @@ namespace pcit::panther{
 					break; case ValueCategory::TEMPLATE_TYPE:
 						evo::debugAssert(
 							this->type_id.is<sema::TemplatedStruct::ID>()
-								|| this->type_id.is<sema::StructAliasTemplate::ID>(),
+								|| this->type_id.is<sema::AliasOfTemplate::ID>(),
 							"Incorrect TermInfo creation"
 						);
 
 					break; case ValueCategory::TEMPLATE_TYPE_PUB_REQUIRED:
 						evo::debugAssert(
 							this->type_id.is<sema::TemplatedStruct::ID>()
-								|| this->type_id.is<sema::StructAliasTemplate::ID>(),
+								|| this->type_id.is<sema::AliasOfTemplate::ID>(),
 							"Incorrect TermInfo creation"
 						);
 

@@ -326,8 +326,8 @@ namespace pcit::panther::sema{
 		using core::UniqueID<uint32_t, TemplatedStructID>::UniqueID;
 	};
 
-	struct StructAliasTemplateID : public core::UniqueID<uint32_t, struct StructAliasTemplateID> {
-		using core::UniqueID<uint32_t, StructAliasTemplateID>::UniqueID;
+	struct AliasOfTemplateID : public core::UniqueID<uint32_t, struct AliasOfTemplateID> {
+		using core::UniqueID<uint32_t, AliasOfTemplateID>::UniqueID;
 	};
 
 	struct DeletedTypeID : public core::UniqueID<uint32_t, struct DeletedTypeID> {
@@ -1031,12 +1031,12 @@ namespace pcit::core{
 	};
 
 	template<>
-	struct OptionalInterface<panther::sema::StructAliasTemplateID>{
-		static constexpr auto init(panther::sema::StructAliasTemplateID* id) -> void {
+	struct OptionalInterface<panther::sema::AliasOfTemplateID>{
+		static constexpr auto init(panther::sema::AliasOfTemplateID* id) -> void {
 			std::construct_at(id, std::numeric_limits<uint32_t>::max());
 		}
 
-		static constexpr auto has_value(const panther::sema::StructAliasTemplateID& id) -> bool {
+		static constexpr auto has_value(const panther::sema::AliasOfTemplateID& id) -> bool {
 			return id.get() != std::numeric_limits<uint32_t>::max();
 		}
 	};
@@ -2238,17 +2238,17 @@ namespace std{
 
 
 	template<>
-	struct hash<pcit::panther::sema::StructAliasTemplateID>{
-		auto operator()(pcit::panther::sema::StructAliasTemplateID id) const noexcept -> size_t {
+	struct hash<pcit::panther::sema::AliasOfTemplateID>{
+		auto operator()(pcit::panther::sema::AliasOfTemplateID id) const noexcept -> size_t {
 			return std::hash<uint32_t>{}(id.get());
 		};
 	};
 	template<>
-	class optional<pcit::panther::sema::StructAliasTemplateID>
-		: public pcit::core::Optional<pcit::panther::sema::StructAliasTemplateID>{
+	class optional<pcit::panther::sema::AliasOfTemplateID>
+		: public pcit::core::Optional<pcit::panther::sema::AliasOfTemplateID>{
 		public:
-			using pcit::core::Optional<pcit::panther::sema::StructAliasTemplateID>::Optional;
-			using pcit::core::Optional<pcit::panther::sema::StructAliasTemplateID>::operator=;
+			using pcit::core::Optional<pcit::panther::sema::AliasOfTemplateID>::Optional;
+			using pcit::core::Optional<pcit::panther::sema::AliasOfTemplateID>::operator=;
 	};
 
 

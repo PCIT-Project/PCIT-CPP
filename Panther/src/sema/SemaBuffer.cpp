@@ -20,8 +20,7 @@ namespace pcit::panther::sema{
 		core::SyncLinearStepAlloc<FuncAlias, FuncAlias::ID> func_aliases{};
 		core::SyncLinearStepAlloc<TemplatedFunc, TemplatedFunc::ID> templated_funcs{};
 		core::SyncLinearStepAlloc<TemplatedStruct, TemplatedStruct::ID> templated_structs{};
-		core::SyncLinearStepAlloc<StructAliasTemplate, StructAliasTemplate::ID>
-			struct_alias_templatees{};
+		core::SyncLinearStepAlloc<AliasOfTemplate, AliasOfTemplate::ID> alias_of_templates{};
 		core::SyncLinearStepAlloc<DeletedType, DeletedType::ID> deleted_types{};
 		core::SyncLinearStepAlloc<Var, Var::ID> vars{};
 		core::SyncLinearStepAlloc<GlobalVar, GlobalVar::ID> global_vars{};
@@ -244,22 +243,22 @@ namespace pcit::panther::sema{
 	///////////////////////////////////
 	// struct template alias
 
-	auto SemaBuffer::createStructAliasTemplate(
+	auto SemaBuffer::createAliasOfTemplate(
 		SourceID sourceID,
 		Token::ID ident,
 		std::optional<EncapsulatingSymbolID> parent,
-		evo::Variant<TemplatedStruct::ID, StructAliasTemplate::ID> aliasedID,
+		evo::Variant<TemplatedStruct::ID, AliasOfTemplate::ID, BaseType::AliasTemplate::ID> aliasedID,
 		bool requiresPub,
 		bool isDistinct,
 		bool isPrivate
-	) -> StructAliasTemplate::ID {
-		return this->internal->struct_alias_templatees.emplace_back(
+	) -> AliasOfTemplate::ID {
+		return this->internal->alias_of_templates.emplace_back(
 			sourceID, ident, parent, aliasedID, requiresPub, isDistinct, isPrivate
 		);
 	}
 
-	auto SemaBuffer::getStructAliasTemplate(StructAliasTemplate::ID id) const -> const StructAliasTemplate& {
-		return this->internal->struct_alias_templatees[id];
+	auto SemaBuffer::getAliasOfTemplate(AliasOfTemplate::ID id) const -> const AliasOfTemplate& {
+		return this->internal->alias_of_templates[id];
 	}
 
 

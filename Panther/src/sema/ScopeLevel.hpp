@@ -190,7 +190,7 @@ namespace pcit::panther::sema{
 				BaseType::EnumID,
 				BaseType::InterfaceID,
 				sema::TemplatedStructID,
-				sema::StructAliasTemplateID,
+				sema::AliasOfTemplateID,
 				sema::DeletedTypeID,
 				TemplateTypeParam,
 				TemplateExprParam,
@@ -372,7 +372,7 @@ namespace pcit::panther::sema{
 			[[nodiscard]] auto addIdent(std::string_view ident, BaseType::EnumID id) -> AddIdentResult;
 			[[nodiscard]] auto addIdent(std::string_view ident, BaseType::InterfaceID id) -> AddIdentResult;
 			[[nodiscard]] auto addIdent(std::string_view ident, sema::TemplatedStructID id) -> AddIdentResult;
-			[[nodiscard]] auto addIdent(std::string_view ident, sema::StructAliasTemplateID id) -> AddIdentResult;
+			[[nodiscard]] auto addIdent(std::string_view ident, sema::AliasOfTemplateID id) -> AddIdentResult;
 			[[nodiscard]] auto addIdent(std::string_view ident, sema::DeletedTypeID id) -> AddIdentResult;
 
 

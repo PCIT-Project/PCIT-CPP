@@ -1830,14 +1830,14 @@ namespace pcit::panther{
 				);
 			}
 
-			[[nodiscard]] auto get_location(sema::StructAliasTemplate::ID struct_alias_template_id) const
+			[[nodiscard]] auto get_location(sema::AliasOfTemplate::ID alias_of_template_id) const
 			-> Diagnostic::Location {
-				const sema::StructAliasTemplate& struct_alias_template =
-					this->context.sema_buffer.getStructAliasTemplate(struct_alias_template_id);
+				const sema::AliasOfTemplate& alias_of_template =
+					this->context.sema_buffer.getAliasOfTemplate(alias_of_template_id);
 
 				return Diagnostic::Location::get(
-					struct_alias_template.ident,
-					this->context.getSourceManager()[struct_alias_template.sourceID]
+					alias_of_template.ident,
+					this->context.getSourceManager()[alias_of_template.sourceID]
 				);
 			}
 

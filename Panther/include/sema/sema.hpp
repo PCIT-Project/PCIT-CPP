@@ -1027,13 +1027,13 @@ namespace pcit::panther::sema{
 	};
 
 
-	struct StructAliasTemplate{
-		using ID = StructAliasTemplateID;
+	struct AliasOfTemplate{
+		using ID = AliasOfTemplateID;
 
 		SourceID sourceID;
 		Token::ID ident;
 		std::optional<EncapsulatingSymbolID> parent;
-		evo::Variant<TemplatedStruct::ID, ID> aliasedID;
+		evo::Variant<TemplatedStruct::ID, ID, BaseType::AliasTemplate::ID> aliasedID;
 		bool requiresPub;
 		bool isDistinct;
 		bool isPrivate;
