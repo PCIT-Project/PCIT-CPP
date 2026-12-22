@@ -1332,19 +1332,28 @@ namespace pthr{
 
 			auto print_conditional(const panther::AST::Conditional& conditional) -> void {
 				this->print_conditional_impl<false>(
-					conditional.cond, conditional.thenBlock, conditional.elseBlock, std::nullopt
+					conditional.cond,
+					conditional.optionalUnwrapIdent,
+					conditional.thenBlock,
+					conditional.elseBlock,
+					std::nullopt
 				);
 			}
 
 			auto print_conditional(const panther::AST::WhenConditional& conditional) -> void {
 				this->print_conditional_impl<true>(
-					conditional.cond, conditional.thenBlock, conditional.elseBlock, conditional.attributeBlock
+					conditional.cond,
+					std::nullopt,
+					conditional.thenBlock,
+					conditional.elseBlock,
+					conditional.attributeBlock
 				);
 			}
 
 			template<bool IS_WHEN>
 			auto print_conditional_impl(
 				const panther::AST::Node& cond,
+				std::optional<panther::Token::ID> optional_unwrap_ident,
 				const panther::AST::Node& then_block,
 				const std::optional<panther::AST::Node>& else_block,
 				std::optional<panther::AST::Node> attributes
@@ -1372,6 +1381,19 @@ namespace pthr{
 					this->printer.println();
 					this->print_expr(cond);
 					this->indenter.pop();
+
+					this->indenter.print_arrow();
+					this->print_minor_header("Optional Unwrap Identifier");
+					this->indenter.push();
+					if(optional_unwrap_ident.has_value()){
+						this->printer.println();
+						this->print_ident(*optional_unwrap_ident);
+					}else{
+						this->printer.printlnGray("{NONE}");
+					}
+					this->indenter.pop();
+
+
 
 					if constexpr(IS_WHEN){
 						this->indenter.set_arrow();

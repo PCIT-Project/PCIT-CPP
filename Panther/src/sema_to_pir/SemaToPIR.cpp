@@ -2969,7 +2969,38 @@ namespace pcit::panther{
 					);
 				}
 
-				const pir::Expr cond_value = this->get_expr_register(conditional_stmt.cond);
+				const pir::Expr cond_value = [&]() -> pir::Expr {
+					if(conditional_stmt.isOptUnwrap() == false){
+						return this->get_expr_register(conditional_stmt.cond);
+
+					}else{
+						const auto unwrap = sema::Unwrap{
+							.expr         = conditional_stmt.cond,
+							.targetTypeID = conditional_stmt.optUnwrapInfo->conditionalTypeID,
+							.location     = sema::Location{},
+							.isComptime   = false,
+						};
+
+						const pir::Expr unwrapped_optional =
+							*this->get_expr_impl_unwrap<GetExprMode::POINTER, false>(unwrap, nullptr);
+
+						this->local_func_exprs.emplace(
+							conditional_stmt.optUnwrapInfo->optCondUnwrapID, unwrapped_optional
+						);
+
+
+						const auto optional_null_check = sema::OptionalNullCheck{
+							.expr         = conditional_stmt.cond,
+							.targetTypeID = conditional_stmt.optUnwrapInfo->conditionalTypeID,
+							.equal        = false,
+						};
+
+						return *this->get_expr_impl_optional_null_check<GetExprMode::REGISTER>(
+							optional_null_check, nullptr
+						);
+					}
+				}();
+
 
 				if(conditional_stmt.elseStmts.empty()){
 					end_block = this->handler.createBasicBlock(this->name("IF.END"));
@@ -4136,9 +4167,11 @@ namespace pcit::panther{
 
 			case sema::Expr::Kind::EXCEPT_PARAM: return this->get_expr_impl_except_param<MODE>(expr, store_locations);
 			case sema::Expr::Kind::FOR_PARAM:    return this->get_expr_impl_for_param<MODE>(expr, store_locations);
-			case sema::Expr::Kind::VAR:          return this->get_expr_impl_var<MODE>(expr, store_locations);
-			case sema::Expr::Kind::GLOBAL_VAR:   return this->get_expr_impl_global_var<MODE>(expr, store_locations);
-			case sema::Expr::Kind::FUNC:         evo::debugFatalBreak("Invalid expr");
+			case sema::Expr::Kind::OPT_COND_UNWRAP:
+				return this->get_expr_impl_opt_cond_unwrap<MODE>(expr, store_locations);
+			case sema::Expr::Kind::VAR:        return this->get_expr_impl_var<MODE>(expr, store_locations);
+			case sema::Expr::Kind::GLOBAL_VAR: return this->get_expr_impl_global_var<MODE>(expr, store_locations);
+			case sema::Expr::Kind::FUNC:       evo::debugFatalBreak("Invalid expr");
 		}
 
 		evo::unreachable();
@@ -4990,6 +5023,14 @@ namespace pcit::panther{
 		const sema::OptionalNullCheck& optional_null_check = 
 			this->context.getSemaBuffer().getOptionalNullCheck(expr.optionalNullCheckID());
 
+		return this->get_expr_impl_optional_null_check<MODE>(optional_null_check, store_locations);
+	}
+
+
+	template<SemaToPIR::GetExprMode MODE>
+	auto SemaToPIR::get_expr_impl_optional_null_check(
+		const sema::OptionalNullCheck& optional_null_check, evo::ArrayProxy<pir::Expr> store_locations
+	) -> std::optional<pir::Expr> {
 		const pir::Expr cmp = [&]() -> pir::Expr {
 			const TypeInfo& target_type_info =
 				this->context.getTypeManager().getTypeInfo(optional_null_check.targetTypeID);
@@ -5259,6 +5300,14 @@ namespace pcit::panther{
 	auto SemaToPIR::get_expr_impl_unwrap(sema::Expr expr, evo::ArrayProxy<pir::Expr> store_locations)
 	-> std::optional<pir::Expr> {
 		const sema::Unwrap& unwrap = this->context.getSemaBuffer().getUnwrap(expr.unwrapID());
+
+		return this->get_expr_impl_unwrap<MODE, true>(unwrap, store_locations);
+	}
+
+
+	template<SemaToPIR::GetExprMode MODE, bool MAY_ADD_CHECKS>
+	auto SemaToPIR::get_expr_impl_unwrap(const sema::Unwrap& unwrap, evo::ArrayProxy<pir::Expr> store_locations)
+	-> std::optional<pir::Expr> {
 		const auto ssl = this->create_scoped_source_location(unwrap.location);
 
 		const TypeInfo& target_type_info = this->context.getTypeManager().getTypeInfo(unwrap.targetTypeID);
@@ -5312,31 +5361,34 @@ namespace pcit::panther{
 
 
 		if(this->type_is_pointer(unwrap.targetTypeID)){
-			if(this->context.getConfig().checkedOptionals){
-				const pir::BasicBlock::ID fail_block = 
-					this->handler.createBasicBlockInline(this->name("UNWRAP.CHECKED.FAIL"));
-				const pir::BasicBlock::ID end_block = 
-					this->handler.createBasicBlockInline(this->name("UNWRAP.CHECKED.SUCCESS"));
+			if constexpr(MAY_ADD_CHECKS){
+				if(this->context.getConfig().checkedOptionals){
+					const pir::BasicBlock::ID fail_block = 
+						this->handler.createBasicBlockInline(this->name("UNWRAP.CHECKED.FAIL"));
+					const pir::BasicBlock::ID end_block = 
+						this->handler.createBasicBlockInline(this->name("UNWRAP.CHECKED.SUCCESS"));
 
 
-				const pir::Expr converted_ptr = this->handler.createBitCast(
-					this->get_expr_register(unwrap.expr),
-					this->module.createUSize(),
-					this->name(".UNWRAP.CHECKED.PTR_AS_USIZE")
-				);
+					const pir::Expr converted_ptr = this->handler.createBitCast(
+						this->get_expr_register(unwrap.expr),
+						this->module.createUSize(),
+						this->name(".UNWRAP.CHECKED.PTR_AS_USIZE")
+					);
 
-				const pir::Expr zero_value = this->handler.createNumber(
-					this->module.createUSize(), core::GenericInt(unsigned(this->module.getTarget().numBitsOfPtr()), 0)
-				);
+					const pir::Expr zero_value = this->handler.createNumber(
+						this->module.createUSize(),
+						core::GenericInt(unsigned(this->module.getTarget().numBitsOfPtr()), 0)
+					);
 
-				const pir::Expr is_null = this->handler.createIEq(converted_ptr, zero_value);
+					const pir::Expr is_null = this->handler.createIEq(converted_ptr, zero_value);
 
-				this->handler.createBranch(is_null, fail_block, end_block);
+					this->handler.createBranch(is_null, fail_block, end_block);
 
-				this->handler.setTargetBasicBlock(fail_block);
-				this->create_unreachable("Attempted to unwrap an optional that is null");
+					this->handler.setTargetBasicBlock(fail_block);
+					this->create_unreachable("Attempted to unwrap an optional that is null");
 
-				this->handler.setTargetBasicBlock(end_block);
+					this->handler.setTargetBasicBlock(end_block);
+				}
 			}
 
 			if constexpr(MODE == GetExprMode::REGISTER){
@@ -5357,31 +5409,33 @@ namespace pcit::panther{
 		}else{
 			const pir::Type target_pir_type = this->get_type<false, false>(unwrap.targetTypeID).type;
 
-			if(this->context.getConfig().checkedOptionals){
-				const pir::BasicBlock::ID fail_block = this->handler.createBasicBlock(
-					this->name("UNWRAP.CHECKED.FAIL")
-				);
-				const pir::BasicBlock::ID end_block = this->handler.createBasicBlock(
-					this->name("UNWRAP.CHECKED.SUCCESS")
-				);
+			if constexpr(MAY_ADD_CHECKS){
+				if(this->context.getConfig().checkedOptionals){
+					const pir::BasicBlock::ID fail_block = this->handler.createBasicBlock(
+						this->name("UNWRAP.CHECKED.FAIL")
+					);
+					const pir::BasicBlock::ID end_block = this->handler.createBasicBlock(
+						this->name("UNWRAP.CHECKED.SUCCESS")
+					);
 
-				const pir::Expr flag = this->handler.createCalcPtr(
-					this->get_expr_pointer(unwrap.expr),
-					target_pir_type,
-					evo::SmallVector<pir::CalcPtr::Index>{0, 1},
-					this->name(".UNWRAP.CHECKED.FLAG")
-				);
+					const pir::Expr flag = this->handler.createCalcPtr(
+						this->get_expr_pointer(unwrap.expr),
+						target_pir_type,
+						evo::SmallVector<pir::CalcPtr::Index>{0, 1},
+						this->name(".UNWRAP.CHECKED.FLAG")
+					);
 
-				const pir::Expr flag_value = this->handler.createLoad(
-					flag, this->module.createBoolType(), this->name(".UNWRAP.CHECKED.FLAG_VALUE")
-				);
+					const pir::Expr flag_value = this->handler.createLoad(
+						flag, this->module.createBoolType(), this->name(".UNWRAP.CHECKED.FLAG_VALUE")
+					);
 
-				this->handler.createBranch(flag_value, end_block, fail_block);
+					this->handler.createBranch(flag_value, end_block, fail_block);
 
-				this->handler.setTargetBasicBlock(fail_block);
-				this->create_unreachable("Attempted to unwrap an optional that is null");
+					this->handler.setTargetBasicBlock(fail_block);
+					this->create_unreachable("Attempted to unwrap an optional that is null");
 
-				this->handler.setTargetBasicBlock(end_block);
+					this->handler.setTargetBasicBlock(end_block);
+				}
 			}
 
 
@@ -8740,6 +8794,41 @@ namespace pcit::panther{
 			return std::nullopt;
 		}
 	}
+
+
+	template<SemaToPIR::GetExprMode MODE>
+	auto SemaToPIR::get_expr_impl_opt_cond_unwrap(sema::Expr expr, evo::ArrayProxy<pir::Expr> store_locations)
+	-> std::optional<pir::Expr> {
+		if constexpr(MODE == GetExprMode::REGISTER){
+			const sema::OptCondUnwrap& opt_cond_unwrap =
+				this->context.getSemaBuffer().getOptCondUnwrap(expr.optCondUnwrapID());
+
+			return this->handler.createLoad(
+				this->local_func_exprs.at(expr),
+				this->get_type<false, false>(opt_cond_unwrap.typeID).type,
+				this->name("OPT_COND_UNWRAP")
+			);
+		
+		}else if constexpr(MODE == GetExprMode::POINTER){
+			return this->local_func_exprs.at(expr);
+
+		}else if constexpr(MODE == GetExprMode::STORE){
+			const sema::OptCondUnwrap& opt_cond_unwrap =
+				this->context.getSemaBuffer().getOptCondUnwrap(expr.optCondUnwrapID());
+
+			this->handler.createMemcpy(
+				store_locations[0],
+				this->local_func_exprs.at(expr),
+				this->get_type<false, false>(opt_cond_unwrap.typeID).type
+			);
+
+			return std::nullopt;
+
+		}else{
+			return std::nullopt;
+		}
+	}
+
 
 
 	template<SemaToPIR::GetExprMode MODE>
@@ -14897,8 +14986,8 @@ namespace pcit::panther{
 			case sema::Expr::Kind::PARAM:                      case sema::Expr::Kind::VARIADIC_PARAM:
 			case sema::Expr::Kind::RETURN_PARAM:               case sema::Expr::Kind::ERROR_RETURN_PARAM:
 			case sema::Expr::Kind::BLOCK_EXPR_OUTPUT:          case sema::Expr::Kind::EXCEPT_PARAM:
-			case sema::Expr::Kind::FOR_PARAM:                  case sema::Expr::Kind::VAR:
-			case sema::Expr::Kind::FUNC: {
+			case sema::Expr::Kind::FOR_PARAM:                  case sema::Expr::Kind::OPT_COND_UNWRAP:
+			case sema::Expr::Kind::VAR:                        case sema::Expr::Kind::FUNC: {
 				evo::debugFatalBreak("Not valid global var value");
 			} break;
 		}

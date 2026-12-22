@@ -370,6 +370,10 @@ namespace pcit::panther::sema{
 	struct ForParamID : public core::UniqueID<uint32_t, struct ForParamID> {
 		using core::UniqueID<uint32_t, ForParamID>::UniqueID;
 	};
+
+	struct OptCondUnwrapID : public core::UniqueID<uint32_t, struct OptCondUnwrapID> {
+		using core::UniqueID<uint32_t, OptCondUnwrapID>::UniqueID;
+	};
 	
 }
 
@@ -1143,6 +1147,17 @@ namespace pcit::core{
 		}
 
 		static constexpr auto has_value(const panther::sema::ForParamID& id) -> bool {
+			return id.get() != std::numeric_limits<uint32_t>::max();
+		}
+	};
+
+	template<>
+	struct OptionalInterface<panther::sema::OptCondUnwrapID>{
+		static constexpr auto init(panther::sema::OptCondUnwrapID* id) -> void {
+			std::construct_at(id, std::numeric_limits<uint32_t>::max());
+		}
+
+		static constexpr auto has_value(const panther::sema::OptCondUnwrapID& id) -> bool {
 			return id.get() != std::numeric_limits<uint32_t>::max();
 		}
 	};
@@ -2400,6 +2415,23 @@ namespace std{
 		public:
 			using pcit::core::Optional<pcit::panther::sema::ForParamID>::Optional;
 			using pcit::core::Optional<pcit::panther::sema::ForParamID>::operator=;
+	};
+	
+
+
+	template<>
+	struct hash<pcit::panther::sema::OptCondUnwrapID>{
+		auto operator()(pcit::panther::sema::OptCondUnwrapID id) const noexcept -> size_t {
+			return std::hash<uint32_t>{}(id.get());
+		};
+	};
+	template<>
+	class optional<pcit::panther::sema::OptCondUnwrapID>
+		: public pcit::core::Optional<pcit::panther::sema::OptCondUnwrapID>{
+
+		public:
+			using pcit::core::Optional<pcit::panther::sema::OptCondUnwrapID>::Optional;
+			using pcit::core::Optional<pcit::panther::sema::OptCondUnwrapID>::operator=;
 	};
 
 

@@ -32,6 +32,7 @@ namespace pcit::panther::sema{
 		core::SyncLinearStepAlloc<BlockExprOutput, BlockExprOutput::ID> block_expr_outputs{};
 		core::SyncLinearStepAlloc<ExceptParam, ExceptParam::ID> except_params{};
 		core::SyncLinearStepAlloc<ForParam, ForParam::ID> for_params{};
+		core::SyncLinearStepAlloc<OptCondUnwrap, OptCondUnwrap::ID> opt_cond_unwraps{};
 
 		core::SyncLinearStepAlloc<FuncCall, FuncCall::ID> func_calls{};
 		core::SyncLinearStepAlloc<TryElse, TryElse::ID> try_elses{};
@@ -446,6 +447,18 @@ namespace pcit::panther::sema{
 
 
 	///////////////////////////////////
+	// opt cond unwrap
+
+	auto SemaBuffer::createOptCondUnwrap(Token::ID ident, TypeInfo::ID typeID, bool isMut) -> OptCondUnwrap::ID {
+		return this->internal->opt_cond_unwraps.emplace_back(ident, typeID, isMut);
+	}
+
+	auto SemaBuffer::getOptCondUnwrap(OptCondUnwrap::ID id) const -> const OptCondUnwrap& {
+		return this->internal->opt_cond_unwraps[id];
+	}
+
+
+	///////////////////////////////////
 	// func calls
 
 	auto SemaBuffer::createFuncCall(
@@ -673,6 +686,7 @@ namespace pcit::panther::sema{
 
 	auto SemaBuffer::createConditional(
 		Expr cond,
+		std::optional<sema::Conditional::OptUnwrapInfo> optUnwrapInfo,
 		Token::ID ifToken,
 		std::optional<Token::ID> elseToken,
 		Token::ID closeBraceToken,
@@ -680,7 +694,7 @@ namespace pcit::panther::sema{
 		StmtBlock&& elseStmts
 	) -> Conditional::ID {
 		return this->internal->conds.emplace_back(
-			cond, ifToken, elseToken, closeBraceToken, std::move(thenStmts), std::move(elseStmts)
+			cond, optUnwrapInfo, ifToken, elseToken, closeBraceToken, std::move(thenStmts), std::move(elseStmts)
 		);
 	}
 

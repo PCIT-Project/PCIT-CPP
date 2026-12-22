@@ -225,6 +225,15 @@ namespace pcit::panther::sema{
 
 
 			///////////////////////////////////
+			// opt cond unwrap
+
+			[[nodiscard]] auto createOptCondUnwrap(Token::ID ident, TypeInfo::ID typeID, bool isMut)
+				-> OptCondUnwrap::ID;
+
+			[[nodiscard]] auto getOptCondUnwrap(OptCondUnwrap::ID id) const -> const OptCondUnwrap&;
+
+
+			///////////////////////////////////
 			// func calls
 
 			[[nodiscard]] auto createFuncCall(
@@ -381,6 +390,7 @@ namespace pcit::panther::sema{
 
 			[[nodiscard]] auto createConditional(
 				Expr cond,
+				std::optional<sema::Conditional::OptUnwrapInfo> optUnwrapInfo,
 				Token::ID ifToken,
 				std::optional<Token::ID> elseToken,
 				Token::ID closeBraceToken,

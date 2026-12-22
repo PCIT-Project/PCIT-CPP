@@ -234,6 +234,10 @@ namespace pcit::panther{
 			[[nodiscard]] auto get_expr_impl_optional_null_check(
 				sema::Expr expr, evo::ArrayProxy<pir::Expr> store_locations
 			) -> std::optional<pir::Expr>;
+			template<GetExprMode MODE>
+			[[nodiscard]] auto get_expr_impl_optional_null_check(
+				const sema::OptionalNullCheck& optional_null_check, evo::ArrayProxy<pir::Expr> store_locations
+			) -> std::optional<pir::Expr>;
 
 			template<GetExprMode MODE>
 			[[nodiscard]] auto get_expr_impl_optional_extract(
@@ -248,6 +252,11 @@ namespace pcit::panther{
 			template<GetExprMode MODE>
 			[[nodiscard]] auto get_expr_impl_unwrap(
 				sema::Expr expr, evo::ArrayProxy<pir::Expr> store_locations
+			) -> std::optional<pir::Expr>;
+
+			template<GetExprMode MODE, bool MAY_ADD_CHECKS>
+			[[nodiscard]] auto get_expr_impl_unwrap(
+				const sema::Unwrap& unwrap, evo::ArrayProxy<pir::Expr> store_locations
 			) -> std::optional<pir::Expr>;
 
 			template<GetExprMode MODE>
@@ -387,6 +396,11 @@ namespace pcit::panther{
 
 			template<GetExprMode MODE>
 			[[nodiscard]] auto get_expr_impl_for_param(
+				sema::Expr expr, evo::ArrayProxy<pir::Expr> store_locations
+			) -> std::optional<pir::Expr>;
+
+			template<GetExprMode MODE>
+			[[nodiscard]] auto get_expr_impl_opt_cond_unwrap(
 				sema::Expr expr, evo::ArrayProxy<pir::Expr> store_locations
 			) -> std::optional<pir::Expr>;
 

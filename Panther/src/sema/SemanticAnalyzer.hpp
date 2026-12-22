@@ -1758,6 +1758,12 @@ namespace pcit::panther{
 				return this->get_location(for_param.ident);
 			}
 
+			[[nodiscard]] auto get_location(sema::OptCondUnwrapID opt_cond_unwrap_id) const -> Diagnostic::Location {
+				const sema::OptCondUnwrap& opt_cond_unwrap =
+					this->context.getSemaBuffer().getOptCondUnwrap(opt_cond_unwrap_id);
+				return this->get_location(opt_cond_unwrap.ident);
+			}
+
 
 			[[nodiscard]] auto get_location(BaseType::Alias::ID alias_id) const -> Diagnostic::Location {
 				return Diagnostic::Location::get(alias_id, this->context);
@@ -1871,6 +1877,9 @@ namespace pcit::panther{
 						return this->get_location(id);
 
 					}else if constexpr(std::is_same<IDType, sema::ForParam::ID>()){
+						return this->get_location(id);
+
+					}else if constexpr(std::is_same<IDType, sema::OptCondUnwrap::ID>()){
 						return this->get_location(id);
 
 					}else if constexpr(std::is_same<IDType, sema::ReturnParamAccessorLifetimeStateID>()){

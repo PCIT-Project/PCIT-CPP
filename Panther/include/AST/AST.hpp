@@ -344,6 +344,7 @@ namespace pcit::panther::AST{
 		std::optional<Token::ID> elseToken;
 		Token::ID closeBraceToken;
 		Node cond;
+		std::optional<Token::ID> optionalUnwrapIdent;
 		Node thenBlock;
 		std::optional<Node> elseBlock; // either `Block` or `Conditional`
 	};

@@ -591,12 +591,20 @@ namespace pcit::panther::sema{
 	struct Conditional{
 		using ID = ConditionalID;
 
+		struct OptUnwrapInfo{
+			TypeInfo::ID conditionalTypeID;
+			sema::OptCondUnwrapID optCondUnwrapID;	
+		};
+
 		Expr cond;
+		std::optional<OptUnwrapInfo> optUnwrapInfo;
 		Token::ID ifToken;
 		std::optional<Token::ID> elseToken;
 		Token::ID closeBraceToken;
 		StmtBlock thenStmts{};
 		StmtBlock elseStmts{};
+
+		[[nodiscard]] auto isOptUnwrap() const -> bool { return this->optUnwrapInfo.has_value(); }
 	};
 
 	struct While{
@@ -763,6 +771,14 @@ namespace pcit::panther::sema{
 		Token::ID ident;
 		TypeInfo::ID typeID;
 		bool isIndex;
+		bool isMut;
+	};
+
+	struct OptCondUnwrap{
+		using ID = OptCondUnwrapID;
+		
+		Token::ID ident;
+		TypeInfo::ID typeID;
 		bool isMut;
 	};
 

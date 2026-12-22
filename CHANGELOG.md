@@ -1,6 +1,25 @@
 # Change Log
 
 <!---------------------------------->
+<a name="v0.0.454.0"></a>
+## v0.0.454.0
+
+### Panther
+- Changed Array Reference `.data()` to be non-optional
+
+### Misc
+- Updated to [Panther-std v0.0.89.0](https://github.com/PCIT-Project/Panther-std/blob/main/CHANGELOG.md#v0.0.89.0)
+
+
+<!---------------------------------->
+<a name="v0.0.453.0"></a>
+## v0.0.453.0
+
+### Panther
+- Added optional unwrap conditionals
+
+
+<!---------------------------------->
 <a name="v0.0.452.0"></a>
 ## v0.0.452.0
 

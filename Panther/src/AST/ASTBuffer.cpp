@@ -404,12 +404,13 @@ namespace pcit::panther::AST{
 		std::optional<Token::ID> elseToken,
 		Token::ID closeBraceToken,
 		Node cond,
+		std::optional<Token::ID> optionalUnwrapIdent,
 		Node thenBlock,
 		std::optional<Node> elseBlock // either `Block` or `Conditional`
 	) -> Node {
 		evo::debugAssert(this->is_locked == false, "Cannot create as buffer is locked");
 		const uint32_t node_index = this->internal->conditionals.emplace_back(
-			ifToken, elseToken, closeBraceToken, cond, thenBlock, elseBlock
+			ifToken, elseToken, closeBraceToken, cond, optionalUnwrapIdent, thenBlock, elseBlock
 		);
 		return Node(Kind::CONDITIONAL, node_index);
 	}

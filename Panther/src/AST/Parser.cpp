@@ -1285,6 +1285,27 @@ namespace pcit::panther{
 		}
 
 
+		auto unwrap_ident = std::optional<Token::ID>();
+		if(this->reader[this->reader.peek()].kind() == Token::lookupKind("[")){
+			this->reader.skip();
+
+			if(this->expect_num_left(2).isError()){ return Result::Code::ERROR; }
+			
+			const Result unwrap_ident_result = this->parse_ident();
+			if(this->check_result(unwrap_ident_result, "identifier in conditional optional unwrap").isError()){
+				return Result::Code::ERROR;
+			}
+
+			if(this->expect_token(Token::lookupKind("]"), "after conditional optional unwrap identifier").isError()){
+				return Result::Code::ERROR;
+			}
+
+			unwrap_ident = AST::ASTBuffer::getIdent(unwrap_ident_result.value());
+		}
+
+
+
+
 		auto attributes = std::optional<AST::Node>();
 		if constexpr(IS_WHEN){
 			const Result attributes_res = this->parse_attribute_block();
@@ -1367,12 +1388,26 @@ namespace pcit::panther{
 
 
 		if constexpr(IS_WHEN){
+			if(unwrap_ident.has_value()){
+				this->context.emitError(
+					"optional unwrap when conditional is currenlty unimplemented",
+					Diagnostic::Location::get(keyword_token_id, this->source)
+				);
+				return Result::Code::ERROR;
+			}
+
 			return this->source.ast_buffer.createWhenConditional(
 				keyword_token_id, cond.value(), *attributes, then_block.value(), else_block
 			);
 		}else{
 			return this->source.ast_buffer.createConditional(
-				keyword_token_id, else_token, close_brace_token, cond.value(), then_block.value(), else_block
+				keyword_token_id,
+				else_token,
+				close_brace_token,
+				cond.value(),
+				unwrap_ident,
+				then_block.value(),
+				else_block
 			);
 		}
 	}

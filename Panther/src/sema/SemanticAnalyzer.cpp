@@ -8326,10 +8326,77 @@ namespace pcit::panther{
 			return Result::ERROR;
 		}
 
-		if(this->type_check<true, true, false>(
-			TypeManager::getTypeBool(), cond, "Condition in [if] condtional", this->get_location(instr.conditional.cond)
-		).ok == false){
-			return Result::ERROR;
+		auto opt_unwrap_info = std::optional<sema::Conditional::OptUnwrapInfo>();
+
+		if(instr.conditional.optionalUnwrapIdent.has_value() == false){
+			if(this->type_check<true, true, false>(
+				TypeManager::getTypeBool(),
+				cond,
+				"Condition in [if] condtional",
+				this->get_location(instr.conditional.cond)
+			).ok == false){
+				return Result::ERROR;
+			}
+			
+		}else{
+			if(cond.type_id.is<TypeInfo::ID>() == false){
+				this->emit_error("Invalid condition in [if] conditional", instr.conditional.cond);
+				return Result::ERROR;
+			}
+
+			const TypeInfo::ID cond_type_id = cond.type_id.as<TypeInfo::ID>();
+			const TypeInfo& cond_type_info = this->context.getTypeManager().getTypeInfo(cond_type_id);
+
+			if(cond_type_info.isOptional() == false){
+				auto infos = evo::SmallVector<Diagnostic::Info>();
+				this->diagnostic_print_type_info(cond_type_id, infos, "Condition type: ");
+
+				this->emit_error(
+					"Condition in [if] optional conditional must be optional", instr.conditional.cond, std::move(infos)
+				);
+				return Result::ERROR;
+			}
+
+			const TypeInfo::ID unwrapped_type_id = [&]() -> TypeInfo::ID {
+				if(cond_type_info.qualifiers().back().isPtr){
+					return this->context.getTypeManager().getOrCreateTypeInfo(
+						cond_type_info.copyWithDifferentLastQualifier(
+							TypeInfo::Qualifier(
+								true,
+								cond_type_info.qualifiers().back().isMut,
+								cond_type_info.qualifiers().back().isUninit,
+								false
+							)
+						)
+					);
+
+				}else{
+					return this->context.getTypeManager().getOrCreateTypeInfo(
+						cond_type_info.copyWithPoppedQualifier()
+					);
+				}
+			}();
+
+
+			const sema::OptCondUnwrap::ID created_opt_cond_unwrap = this->context.sema_buffer.createOptCondUnwrap(
+				*instr.conditional.optionalUnwrapIdent,
+				unwrapped_type_id,
+				cond.is_mutable()
+			);
+
+			const std::string_view opt_cond_unwrap_ident_str =
+				this->source.getTokenBuffer()[*instr.conditional.optionalUnwrapIdent].getString();
+
+			if(this->add_ident_to_scope(
+				opt_cond_unwrap_ident_str, *instr.conditional.optionalUnwrapIdent, true, created_opt_cond_unwrap
+			).isError()){
+				return Result::ERROR;
+			}
+
+			opt_unwrap_info = sema::Conditional::OptUnwrapInfo{
+				.conditionalTypeID = cond.type_id.as<TypeInfo::ID>(),
+				.optCondUnwrapID   = created_opt_cond_unwrap,
+			};
 		}
 
 		if(this->get_current_scope_level().warn_context.comptimeIfCond && cond.ableToBeComptime){
@@ -8342,7 +8409,11 @@ namespace pcit::panther{
 
 
 		const sema::Conditional::ID new_sema_conditional_id = this->context.sema_buffer.createConditional(
-			cond.getExpr(), instr.conditional.ifToken, instr.conditional.elseToken, instr.conditional.closeBraceToken
+			cond.getExpr(),
+			opt_unwrap_info,
+			instr.conditional.ifToken,
+			instr.conditional.elseToken,
+			instr.conditional.closeBraceToken
 		);
 
 		this->get_current_scope_level().stmtBlock().emplace_back(new_sema_conditional_id);
@@ -29977,7 +30048,7 @@ namespace pcit::panther{
 					this->context.getTypeManager().getTypeInfo(array_ref_type.elementTypeID);
 
 				return this->context.type_manager.getOrCreateTypeInfo(
-					arr_elem_type.copyWithPushedQualifier(TypeInfo::Qualifier(true, array_ref_type.isMut, false, true))
+					arr_elem_type.copyWithPushedQualifier(TypeInfo::Qualifier(true, array_ref_type.isMut, false, false))
 				);
 			}();
 
@@ -32427,6 +32498,21 @@ namespace pcit::panther{
 					)
 				);
 
+			}else if constexpr(std::is_same<IdentIDType, sema::OptCondUnwrap::ID>()){
+				const sema::OptCondUnwrap& opt_cond_unwrap = this->context.getSemaBuffer().getOptCondUnwrap(ident_id);
+				return ReturnType(
+					TermInfo(
+						opt_cond_unwrap.isMut
+							? TermInfo::ValueCategory::CONCRETE_MUT
+							: TermInfo::ValueCategory::CONCRETE_CONST,
+						false,
+						false,
+						this->get_ident_lifetime_state(ident_id),
+						opt_cond_unwrap.typeID,
+						sema::Expr(ident_id)
+					)
+				);
+
 			}else if constexpr(std::is_same<IdentIDType, sema::ScopeLevel::ModuleInfo>()){
 				if constexpr(SCOPE_ACCESS_REQUIREMENT == ScopeAccessRequirement::PUB){
 					if(ident_id.isPrivate){
@@ -33523,6 +33609,11 @@ namespace pcit::panther{
 
 			case sema::Expr::Kind::FOR_PARAM: {
 				this->set_ident_lifetime_state(target.forParamID(), lifetime_state);
+				return evo::Result<>();
+			} break;
+
+			case sema::Expr::Kind::OPT_COND_UNWRAP: {
+				this->set_ident_lifetime_state(target.optCondUnwrapID(), lifetime_state);
 				return evo::Result<>();
 			} break;
 

@@ -179,6 +179,7 @@ namespace pcit::panther::sema{
 				sema::BlockExprOutputID,
 				sema::ExceptParamID,
 				sema::ForParamID,
+				sema::OptCondUnwrapID,
 				ModuleInfo,
 				CFamilyModuleInfo,
 				BaseType::AliasID,
@@ -213,6 +214,7 @@ namespace pcit::panther::sema{
 				sema::BlockExprOutputID,
 				sema::ExceptParamID,
 				sema::ForParamID,
+				sema::OptCondUnwrapID,
 				ReturnParamAccessorLifetimeStateID,
 				SpecialMemberThisAccessorLifetimeStateID,
 				UninitPtrLocalVar
@@ -347,6 +349,7 @@ namespace pcit::panther::sema{
 			[[nodiscard]] auto addIdent(std::string_view ident, sema::BlockExprOutputID id) -> AddIdentResult;
 			[[nodiscard]] auto addIdent(std::string_view ident, sema::ExceptParamID id) -> AddIdentResult;
 			[[nodiscard]] auto addIdent(std::string_view ident, sema::ForParamID id) -> AddIdentResult;
+			[[nodiscard]] auto addIdent(std::string_view ident, sema::OptCondUnwrapID id) -> AddIdentResult;
 			[[nodiscard]] auto addIdent(
 				std::string_view ident,
 				SourceID id,
