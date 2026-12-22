@@ -1451,7 +1451,8 @@ static auto run_build_system(const pthr::CmdArgsConfig& cmd_args_config, core::P
 				.name     = "std",
 				.warn     = panther::Source::Package::Warns::all(),
 				.options  = std::unordered_map<std::string_view, panther::Source::Package::Option>{
-					{"linkingWithLibC", panther::Source::Package::Option(false)}
+					{"debugContainers", panther::Source::Package::Option(true)},
+					{"linkingWithLibC", panther::Source::Package::Option(false)},
 				}
 			}
 		);
@@ -1628,6 +1629,10 @@ static auto run_scripting(const pthr::CmdArgsConfig& cmd_args_config, core::Prin
 				.basePath = *cmd_args_config.stdLibPath,
 				.name     = "std",
 				.warn     = panther::Source::Package::Warns::all(),
+				.options  = std::unordered_map<std::string_view, panther::Source::Package::Option>{
+					{"debugContainers", panther::Source::Package::Option(true)},
+					{"linkingWithLibC", panther::Source::Package::Option(false)},
+				}
 			}
 		);
 
