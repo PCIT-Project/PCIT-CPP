@@ -309,6 +309,10 @@ namespace pthr{
 						this->print_interface_impl(this->ast_buffer.getInterfaceImpl(stmt));
 					} break;
 
+					case panther::AST::Kind::INTERFACE_MEMBER: {
+						this->print_interface_member(this->ast_buffer.getInterfaceMember(stmt));
+					} break;
+
 					case panther::AST::Kind::RETURN: {
 						this->print_return(this->ast_buffer.getReturn(stmt));
 					} break;
@@ -1015,7 +1019,7 @@ namespace pthr{
 
 					this->indenter.print_arrow();
 					this->print_minor_header("Methods");
-					{
+					if(interface_def.methods.empty() == false){
 						this->indenter.push();
 
 						this->printer.println();
@@ -1027,17 +1031,24 @@ namespace pthr{
 								this->indenter.set_end();
 							}
 
-							this->print_func_def(this->ast_buffer.getFuncDef(func));
+							if(func.kind() == panther::AST::Kind::FUNC_DEF){
+								this->print_func_def(this->ast_buffer.getFuncDef(func));
+							}else{
+								this->print_interface_member(this->ast_buffer.getInterfaceMember(func));
+							}
 
 							i += 1;
 						}
 
 						this->indenter.pop();
+
+					}else{
+						this->printer.printlnGray(" {NONE}");
 					}
 
 					this->indenter.print_end();
 					this->print_minor_header("Impls");
-					{
+					if(interface_def.impls.empty() == false){
 						this->indenter.push();
 
 						this->printer.println();
@@ -1055,7 +1066,32 @@ namespace pthr{
 						}
 
 						this->indenter.pop();
+
+					}else{
+						this->printer.printlnGray(" {NONE}");
 					}
+
+					this->indenter.pop();
+				}
+			}
+
+
+			auto print_interface_member(const panther::AST::InterfaceMember& interface_member) -> void {
+				this->indenter.print();
+				this->print_major_header("Interface member");
+
+				{
+					this->indenter.push();
+
+					this->indenter.print_arrow();
+					this->print_minor_header("Identifier");
+					this->printer.printMagenta(" {}\n", this->source.getTokenBuffer()[interface_member.ident].kind());
+
+					this->indenter.print_end();
+					this->print_minor_header("Interface");
+					this->printer.print(" ");
+					this->print_type(this->ast_buffer.getType(interface_member.interface));
+					this->printer.println();
 
 					this->indenter.pop();
 				}
@@ -1137,12 +1173,19 @@ namespace pthr{
 								if(method.value.is<panther::Token::ID>()){
 									this->printer.print(" ");
 									this->print_ident(method.value.as<panther::Token::ID>());
+
 								}else{
 									this->indenter.push();
 									this->printer.println();
-									this->print_func_def(
-										this->ast_buffer.getFuncDef(method.value.as<panther::AST::Node>())
-									);
+
+									const panther::AST::Node method_value = method.value.as<panther::AST::Node>();
+
+									if(method_value.kind() == panther::AST::Kind::FUNC_DEF){
+										this->print_func_def(this->ast_buffer.getFuncDef(method_value));
+									}else{
+										this->print_interface_impl(this->ast_buffer.getInterfaceImpl(method_value));
+									}
+
 									this->indenter.pop();
 								}
 
@@ -2213,18 +2256,18 @@ namespace pthr{
 					case panther::AST::Kind::STRUCT_DEF:       case panther::AST::Kind::UNION_DEF:
 					case panther::AST::Kind::ENUM_DEF:         case panther::AST::Kind::INTERFACE_DEF:
 					case panther::AST::Kind::DELETED_TYPE_DEF: case panther::AST::Kind::INTERFACE_IMPL:
-					case panther::AST::Kind::RETURN:           case panther::AST::Kind::ERROR:
-					case panther::AST::Kind::UNREACHABLE:      case panther::AST::Kind::BREAK:
-					case panther::AST::Kind::CONTINUE:         case panther::AST::Kind::DELETE:
-					case panther::AST::Kind::CONDITIONAL:      case panther::AST::Kind::WHEN_CONDITIONAL:
-					case panther::AST::Kind::WHILE:            case panther::AST::Kind::FOR:
-					case panther::AST::Kind::SWITCH:           case panther::AST::Kind::WHEN_SWITCH:
-					case panther::AST::Kind::DEFER:            case panther::AST::Kind::TEMPLATE_PACK:
-					case panther::AST::Kind::MULTI_ASSIGN:     case panther::AST::Kind::ARRAY_TYPE:
-					case panther::AST::Kind::FUNC_TYPE:        case panther::AST::Kind::INTERFACE_MAP:
-					case panther::AST::Kind::TYPEID_CONVERTER: case panther::AST::Kind::ATTRIBUTE_BLOCK:
-					case panther::AST::Kind::ATTRIBUTE:        case panther::AST::Kind::DEDUCER:
-					case panther::AST::Kind::PRIMITIVE_TYPE: {
+					case panther::AST::Kind::INTERFACE_MEMBER: case panther::AST::Kind::RETURN:
+					case panther::AST::Kind::ERROR:            case panther::AST::Kind::UNREACHABLE:
+					case panther::AST::Kind::BREAK:            case panther::AST::Kind::CONTINUE:
+					case panther::AST::Kind::DELETE:           case panther::AST::Kind::CONDITIONAL:
+					case panther::AST::Kind::WHEN_CONDITIONAL: case panther::AST::Kind::WHILE:
+					case panther::AST::Kind::FOR:              case panther::AST::Kind::SWITCH:
+					case panther::AST::Kind::WHEN_SWITCH:      case panther::AST::Kind::DEFER:
+					case panther::AST::Kind::TEMPLATE_PACK:    case panther::AST::Kind::MULTI_ASSIGN:
+					case panther::AST::Kind::ARRAY_TYPE:       case panther::AST::Kind::FUNC_TYPE:
+					case panther::AST::Kind::INTERFACE_MAP:    case panther::AST::Kind::TYPEID_CONVERTER:
+					case panther::AST::Kind::ATTRIBUTE_BLOCK:  case panther::AST::Kind::ATTRIBUTE:
+					case panther::AST::Kind::DEDUCER:          case panther::AST::Kind::PRIMITIVE_TYPE: {
 						evo::debugFatalBreak("Unsupported expr type");
 					} break;
 				}

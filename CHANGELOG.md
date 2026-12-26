@@ -1,6 +1,15 @@
 # Change Log
 
 <!---------------------------------->
+<a name="v0.0.456.0"></a>
+## v0.0.456.0
+
+### Panther
+- Added interface members
+	- (Instead of a method in an interface, you can put another interface (or mix and match))
+
+
+<!---------------------------------->
 <a name="v0.0.455.1"></a>
 ## v0.0.455.1
 
@@ -13,7 +22,7 @@
 ## v0.0.455.0
 
 ### Panther
-- Added `@options.debugContainer` to standard libary when importing in the build mode or scripting mode
+- Added `@options.debugContainer` to standard library when importing in the build mode or scripting mode
 
 
 <!---------------------------------->

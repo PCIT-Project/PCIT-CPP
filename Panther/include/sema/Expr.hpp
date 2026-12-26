@@ -74,6 +74,7 @@ namespace pcit::panther::sema{
 			MAKE_INTERFACE_PTR,
 			INTERFACE_PTR_EXTRACT_THIS,
 			INTERFACE_CALL,
+			INTERFACE_PTR_MEMBER_ACCESSOR,
 			INDEXER,
 			DEFAULT_NEW,
 			INIT_ARRAY_REF,
@@ -154,6 +155,8 @@ namespace pcit::panther::sema{
 		explicit Expr(InterfacePtrExtractThisID id)
 			: _kind(Kind::INTERFACE_PTR_EXTRACT_THIS), value{.interface_ptr_extract_this = id} {};
 		explicit Expr(InterfaceCallID id)      : _kind(Kind::INTERFACE_CALL),       value{.interface_call = id}      {};
+		explicit Expr(InterfacePtrMemberAccessorID id)
+			: _kind(Kind::INTERFACE_PTR_MEMBER_ACCESSOR), value{.interface_ptr_member_accessor_id = id} {};
 		explicit Expr(IndexerID id)            : _kind(Kind::INDEXER),              value{.indexer = id}             {};
 		explicit Expr(DefaultNewID id)         : _kind(Kind::DEFAULT_NEW),          value{.default_new = id}         {};
 		explicit Expr(InitArrayRefID id)       : _kind(Kind::INIT_ARRAY_REF),       value{.init_array_ref = id}      {};
@@ -354,6 +357,12 @@ namespace pcit::panther::sema{
 			evo::debugAssert(this->kind() == Kind::INTERFACE_CALL, "not an interface call");
 			return this->value.interface_call;
 		}
+		[[nodiscard]] auto interfacePtrMemberAccessorID() const -> InterfacePtrMemberAccessorID {
+			evo::debugAssert(
+				this->kind() == Kind::INTERFACE_PTR_MEMBER_ACCESSOR, "not an interface ptr member accessor"
+			);
+			return this->value.interface_ptr_member_accessor_id;
+		}
 		[[nodiscard]] auto indexerID() const -> IndexerID {
 			evo::debugAssert(this->kind() == Kind::INDEXER, "not an indexer");
 			return this->value.indexer;
@@ -505,6 +514,7 @@ namespace pcit::panther::sema{
 				MakeInterfacePtrID make_interface_ptr;
 				InterfacePtrExtractThisID interface_ptr_extract_this;
 				InterfaceCallID interface_call;
+				InterfacePtrMemberAccessorID interface_ptr_member_accessor_id;
 				IndexerID indexer;
 				DefaultNewID default_new;
 				InitArrayRefID init_array_ref;

@@ -485,11 +485,21 @@ namespace pcit::panther{
 
 		struct InterfaceInDefImplMethod{
 			SymbolProcID symbol_proc_id;
+			bool isInterfaceImpl;
 		};
 
 		struct InterfaceImplDef{
 			const AST::InterfaceImpl& interface_impl;
 		};
+
+
+
+
+		struct InterfaceMember{
+			const AST::InterfaceMember& interface_member;
+			SymbolProcTypeID interface_id;
+		};
+
 
 
 
@@ -1329,6 +1339,7 @@ namespace pcit::panther{
 			INTERFACE_IN_DEF_IMPL_METHOD,
 			INTERFACE_IMPL_DEF,
 			INTERFACE_IMPL_COMPTIME_PIR,
+			INTERFACE_MEMBER,
 
 			// stmt
 			LOCAL_VAR,
@@ -1968,7 +1979,7 @@ namespace pcit::panther{
 				BaseType::Interface& target_interface;
 				evo::Variant<ParentTypeInfo, TypeInfo::ID> type_info;
 				evo::Variant<BaseType::Interface::Impl*, BaseType::Interface::DeducerImpl*> interface_impl;
-				evo::SmallVector<TermInfo> targets{};
+				evo::SmallVector<evo::Variant<TermInfo, BaseType::Interface::Impl::InterfaceMember>> targets{};
 			};
 
 			using ExtraInfo = evo::Variant<

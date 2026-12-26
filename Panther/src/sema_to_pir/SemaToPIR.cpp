@@ -86,7 +86,7 @@ namespace pcit::panther{
 			// this->lowerInterface(interface_id);
 
 			for(const auto& [target_type_id, impl] : interface.impls){
-				this->lowerInterfaceVTableDef(interface_id, target_type_id, impl.methods);
+				this->lowerInterfaceVTableDef(interface_id, target_type_id, impl.methodsAndMembers);
 			}
 		}
 		
@@ -1115,12 +1115,37 @@ namespace pcit::panther{
 
 		evo::debugAssert(interface.isPolymorphic, "Only polymorphic interfaces can be lowered");
 
-		auto error_return_types = evo::SmallVector<std::optional<pir::Type>>();
-		error_return_types.reserve(interface.methods.size());
-		for(size_t i = 0; const evo::Variant<sema::Func::ID, sema::TemplatedFunc::ID> method_id : interface.methods){
-			evo::debugAssert(method_id.is<sema::Func::ID>(), "Polymorphic interface cannot have templated method");
+		const bool has_vtable = interface.isInlineVTable(this->context.getTypeManager()) == false;
 
-			const sema::Func& method = this->context.getSemaBuffer().getFunc(method_id.as<sema::Func::ID>());
+		auto vtable_members = evo::SmallVector<pir::Type>();
+		if(has_vtable){
+			vtable_members.reserve(interface.methodsAndMembers.size());
+		}
+
+		auto error_return_types = evo::SmallVector<std::optional<pir::Type>>();
+		error_return_types.reserve(interface.methodsAndMembers.size());
+		for(size_t i = 0; const BaseType::Interface::MethodOrMember& method_or_member : interface.methodsAndMembers){
+			evo::debugAssert(
+				method_or_member.is<sema::TemplatedFunc::ID>() == false,
+				"Polymorphic interface cannot have templated method"
+			);
+
+			if(method_or_member.is<BaseType::Interface::InterfaceMember>()){
+				error_return_types.emplace_back(std::nullopt);
+
+				if(has_vtable){
+					const Data::InterfaceInfo& data_interface_info = this->data.get_interface(
+						method_or_member.as<BaseType::Interface::InterfaceMember>().interfaceID
+					);
+
+					vtable_members.emplace_back(*data_interface_info.vtable_type);
+				}
+
+				continue;
+			}
+
+
+			const sema::Func& method = this->context.getSemaBuffer().getFunc(method_or_member.as<sema::Func::ID>());
 			const BaseType::Function& method_type = this->context.getTypeManager().getFunction(method.typeID);
 
 			if(method.hasNamedErrors()){
@@ -1146,10 +1171,22 @@ namespace pcit::panther{
 				error_return_types.emplace_back(std::nullopt);
 			}
 
+			if(has_vtable){
+				vtable_members.emplace_back(this->module.createPtrType());
+			}
+
 			i += 1;
 		}
 
-		this->data.create_interface(interface_id, std::move(error_return_types));
+
+		auto vtable_type = std::optional<pir::Type>();
+		if(has_vtable){
+			vtable_type = this->module.createStructType(
+				std::format("{}.vtable", this->mangle_name(interface_id)), std::move(vtable_members), false
+			);
+		}
+
+		this->data.create_interface(interface_id, vtable_type, std::move(error_return_types));
 	}
 
 
@@ -1157,17 +1194,20 @@ namespace pcit::panther{
 	auto SemaToPIR::lowerInterfaceVTableComptime(
 		BaseType::Interface::ID interface_id,
 		TypeInfo::ID type_id,
-		evo::ArrayProxy<evo::Variant<sema::Func::ID, sema::TemplatedFunc::ID>> funcs
+		evo::ArrayProxy<BaseType::Interface::Impl::MethodOrMember> funcs
 	) -> void {
 		const BaseType::Interface& interface_type = this->context.getTypeManager().getInterface(interface_id);
 
 		evo::debugAssert(interface_type.isPolymorphic, "Only polymorphic interfaces can have vtables");
 
-		if(funcs.size() == 1){
-			this->data.create_single_method_vtable(
-				Data::VTableID(interface_id, type_id),
-				this->data.get_func(funcs[0].as<sema::Func::ID>()).pir_ids[0].as<pir::Function::ID>()
-			);
+		if(interface_type.isInlineVTable(this->context.getTypeManager())){
+			if(funcs[0].is<sema::Func::ID>()){
+				this->data.create_single_method_vtable(
+					Data::VTableID(interface_id, type_id),
+					this->data.get_func(funcs[0].as<sema::Func::ID>()).pir_ids[0].as<pir::Function::ID>()
+				);
+			}
+
 			return;
 		}
 
@@ -1223,27 +1263,45 @@ namespace pcit::panther{
 
 		auto vtable_values = evo::SmallVector<pir::GlobalVar::Value>();
 		vtable_values.reserve(funcs.size());
-		for(evo::Variant<sema::Func::ID, sema::TemplatedFunc::ID> func_id : funcs){
-			const sema::Func& func = this->context.getSemaBuffer().getFunc(func_id.as<sema::Func::ID>());
-			const BaseType::Function& func_type = this->context.getTypeManager().getFunction(func.typeID);
+		for(const BaseType::Interface::Impl::MethodOrMember& method_or_member : funcs){
+			if(method_or_member.is<sema::Func::ID>()){
+				const sema::Func& func = this->context.getSemaBuffer().getFunc(method_or_member.as<sema::Func::ID>());
+				const BaseType::Function& func_type = this->context.getTypeManager().getFunction(func.typeID);
 
-			if(func_type.attributes.isComptime){
-				vtable_values.emplace_back(
-					this->handler.createFunctionPointer(
-						this->data.get_func(func_id.as<sema::Func::ID>()).pir_ids[0].as<pir::Function::ID>()
-					)
-				);
+				if(func_type.attributes.isComptime){
+					vtable_values.emplace_back(
+						this->handler.createFunctionPointer(
+							this->data.get_func(
+								method_or_member.as<sema::Func::ID>()
+							).pir_ids[0].as<pir::Function::ID>()
+						)
+					);
+				}else{
+					vtable_values.emplace_back(this->handler.createNullptr());
+				}
+
 			}else{
-				vtable_values.emplace_back(this->handler.createNullptr());
+				const BaseType::Interface::Impl::InterfaceMember& interface_member = 
+					method_or_member.as<BaseType::Interface::Impl::InterfaceMember>();
+
+
+				const auto vtable_id = Data::VTableID(interface_member.interfaceID, interface_member.implTypeID);
+
+				const pir::GlobalVar::ID vtable_global_var_id = this->data.get_vtable(vtable_id);
+				const pir::GlobalVar& vtable_global_var = this->module.getGlobalVar(vtable_global_var_id);
+
+				vtable_values.emplace_back(vtable_global_var.value);
 			}
 		}
 
 
+		const Data::InterfaceInfo& data_interface_info = this->data.get_interface(interface_id);
+
 		const pir::GlobalVar::ID vtable = this->module.createGlobalVar(
 			std::move(vtable_name),
-			this->module.getOrCreateArrayType(this->module.createPtrType(), uint64_t(interface_type.methods.size())),
+			*data_interface_info.vtable_type,
 			pir::Linkage::PRIVATE,
-			this->module.createGlobalArray(this->module.createPtrType(), std::move(vtable_values)),
+			this->module.createGlobalStruct(*data_interface_info.vtable_type, std::move(vtable_values)),
 			true
 		);
 
@@ -1257,24 +1315,27 @@ namespace pcit::panther{
 	auto SemaToPIR::lowerInterfaceVTableDef(
 		BaseType::Interface::ID interface_id,
 		TypeInfo::ID type_id,
-		evo::ArrayProxy<evo::Variant<sema::Func::ID, sema::TemplatedFunc::ID>> funcs
+		evo::ArrayProxy<BaseType::Interface::Impl::MethodOrMember> funcs
 	) -> void {
 		evo::debugAssert(
 			this->context.getTypeManager().getInterface(interface_id).isPolymorphic,
 			"Only polymorphic interfaces can have vtables"
 		);
 
+		const BaseType::Interface& interface_type = this->context.getTypeManager().getInterface(interface_id);
+		
+		if(interface_type.isInlineVTable(this->context.getTypeManager())){
+			if(funcs[0].is<sema::Func::ID>()){
+				const sema::Func& sema_func = this->context.getSemaBuffer().getFunc(funcs[0].as<sema::Func::ID>());
+				const BaseType::Function& func_type = this->context.getTypeManager().getFunction(sema_func.typeID);
 
-		if(funcs.size() == 1){
-			const sema::Func& sema_func = this->context.getSemaBuffer().getFunc(funcs[0].as<sema::Func::ID>());
-			const BaseType::Function& func_type = this->context.getTypeManager().getFunction(sema_func.typeID);
-
-			if(func_type.attributes.isRuntime){
-				if(func_type.attributes.isComptime == false || sema_func.attributes.isRTDiff){
-					this->data.create_single_method_vtable(
-						Data::VTableID(interface_id, type_id),
-						this->data.get_func(funcs[0].as<sema::Func::ID>()).pir_ids[0].as<pir::Function::ID>()
-					);
+				if(func_type.attributes.isRuntime){
+					if(func_type.attributes.isComptime == false || sema_func.attributes.isRTDiff){
+						this->data.create_single_method_vtable(
+							Data::VTableID(interface_id, type_id),
+							this->data.get_func(funcs[0].as<sema::Func::ID>()).pir_ids[0].as<pir::Function::ID>()
+						);
+					}
 				}
 			}
 
@@ -1285,26 +1346,46 @@ namespace pcit::panther{
 		// TODO(FUTURE): make it so the non-runtime functions can be skipped
 		auto vtable_values = evo::SmallVector<pir::GlobalVar::Value>();
 		vtable_values.reserve(funcs.size());
-		for(evo::Variant<sema::Func::ID, sema::TemplatedFunc::ID> func_id : funcs){
-			const sema::Func& sema_func = this->context.getSemaBuffer().getFunc(func_id.as<sema::Func::ID>());
-			const BaseType::Function& func_type = this->context.getTypeManager().getFunction(sema_func.typeID);
+		for(const BaseType::Interface::Impl::MethodOrMember& method_or_member : funcs){
+			if(method_or_member.is<sema::Func::ID>()){
+				const sema::Func& sema_func =
+					this->context.getSemaBuffer().getFunc(method_or_member.as<sema::Func::ID>());
+				const BaseType::Function& func_type = this->context.getTypeManager().getFunction(sema_func.typeID);
 
-			if(func_type.attributes.isRuntime){
-				vtable_values.emplace_back(
-					this->handler.createFunctionPointer(
-						this->data.get_func(func_id.as<sema::Func::ID>()).pir_ids[0].as<pir::Function::ID>()
-					)
-				);
-				
+				if(func_type.attributes.isRuntime){
+					vtable_values.emplace_back(
+						this->handler.createFunctionPointer(
+							this->data.get_func(
+								method_or_member.as<sema::Func::ID>()
+							).pir_ids[0].as<pir::Function::ID>()
+						)
+					);
+					
+				}else{
+					vtable_values.emplace_back(this->handler.createNullptr());
+				}
+
 			}else{
-				vtable_values.emplace_back(this->handler.createNullptr());
+				const BaseType::Interface::Impl::InterfaceMember& interface_member = 
+					method_or_member.as<BaseType::Interface::Impl::InterfaceMember>();
+
+
+				const auto vtable_id = Data::VTableID(interface_member.interfaceID, interface_member.implTypeID);
+
+				const pir::GlobalVar::ID vtable_global_var_id = this->data.get_vtable(vtable_id);
+				const pir::GlobalVar& vtable_global_var = this->module.getGlobalVar(vtable_global_var_id);
+
+				vtable_values.emplace_back(vtable_global_var.value);
 			}
 		}
 
 
+		const Data::InterfaceInfo& data_interface_info = this->data.get_interface(interface_id);
+
 		const pir::GlobalVar::ID pir_var_id = this->data.get_vtable(Data::VTableID(interface_id, type_id));
-		this->module.getGlobalVar(pir_var_id).value =
-			this->module.createGlobalArray(this->module.createPtrType(), std::move(vtable_values));
+		this->module.getGlobalVar(pir_var_id).value = this->module.createGlobalStruct(
+			*data_interface_info.vtable_type, std::move(vtable_values)
+		);
 	}
 
 
@@ -1916,46 +1997,6 @@ namespace pcit::panther{
 
 
 
-	template<bool IS_COMPTIME>
-	auto SemaToPIR::lower_interface_vtable_def_impl(
-		BaseType::Interface::ID interface_id, TypeInfo::ID type_id, const evo::SmallVector<sema::Func::ID>& funcs
-	) -> void {
-		evo::debugAssert(
-			this->context.getTypeManager().getInterface(interface_id).isPolymorphic,
-			"Only polymorphic interfaces can have vtables"
-		);
-
-
-		auto vtable_values = evo::SmallVector<pir::GlobalVar::Value>();
-		vtable_values.reserve(funcs.size());
-		for(sema::Func::ID func_id : funcs){
-			if constexpr(IS_COMPTIME){
-				const sema::Func& func = this->context.getSemaBuffer().getFunc(func_id);
-				const BaseType::Function& func_type = this->context.getTypeManager().getFunction(func.typeID);
-
-				if(func_type.attributes.isComptime){
-					vtable_values.emplace_back(
-						this->handler.createFunctionPointer(
-							this->data.get_func(func_id).pir_ids[0].as<pir::Function::ID>()
-						)
-					);
-				}else{
-					vtable_values.emplace_back(this->handler.createNullptr());
-				}
-
-			}else{
-				vtable_values.emplace_back(
-					this->handler.createFunctionPointer(this->data.get_func(func_id).pir_ids[0].as<pir::Function::ID>())
-				);
-			}
-		}
-
-
-		const pir::GlobalVar::ID pir_var_id = this->data.get_vtable(Data::VTableID(interface_id, type_id));
-		this->module.getGlobalVar(pir_var_id).value =
-			this->module.createGlobalArray(this->module.createPtrType(), std::move(vtable_values));
-	}
-
 
 
 	auto SemaToPIR::lower_stmt(const sema::Stmt& stmt) -> void {
@@ -2301,7 +2342,7 @@ namespace pcit::panther{
 					const BaseType::Interface& interface_type =
 						this->context.getTypeManager().getInterface(try_else_interface.interfaceID);
 
-					if(interface_type.methods.size() == 1){
+					if(interface_type.methodsAndMembers.size() == 1){
 						return vtable;
 
 					}else{
@@ -2493,7 +2534,7 @@ namespace pcit::panther{
 					const BaseType::Interface& interface_type =
 						this->context.getTypeManager().getInterface(interface_call.interfaceID);
 						
-					if(interface_type.methods.size() == 1){
+					if(interface_type.methodsAndMembers.size() == 1){
 						return vtable;
 
 					}else{
@@ -3380,7 +3421,7 @@ namespace pcit::panther{
 
 				{
 					const Data::FuncInfo& at_end_func_info = this->data.get_func(
-						for_stmt.iterables[0].iteratorImpl.methods[ITERATOR_AT_END].as<sema::Func::ID>()
+						for_stmt.iterables[0].iteratorImpl.methodsAndMembers[ITERATOR_AT_END].as<sema::Func::ID>()
 					);
 
 					const pir::Expr cond_value = this->create_call(
@@ -3433,7 +3474,7 @@ namespace pcit::panther{
 					// get
 
 					const Data::FuncInfo& get_func_info = this->data.get_func(
-						iterable.iteratorImpl.methods[ITERATOR_GET].as<sema::Func::ID>()
+						iterable.iteratorImpl.methodsAndMembers[ITERATOR_GET].as<sema::Func::ID>()
 					);
 
 					const pir::Expr get_value = this->create_call(
@@ -3449,7 +3490,7 @@ namespace pcit::panther{
 					// next
 
 					const Data::FuncInfo& next_func_info = this->data.get_func(
-						iterable.iteratorImpl.methods[ITERATOR_NEXT].as<sema::Func::ID>()
+						iterable.iteratorImpl.methodsAndMembers[ITERATOR_NEXT].as<sema::Func::ID>()
 					);
 
 					this->get_current_scope_level().defers.emplace_back(
@@ -4096,6 +4137,9 @@ namespace pcit::panther{
 				
 			case sema::Expr::Kind::INTERFACE_CALL:
 				return this->get_expr_impl_interface_call<MODE>(expr, store_locations);
+
+			case sema::Expr::Kind::INTERFACE_PTR_MEMBER_ACCESSOR:
+				return this->get_expr_impl_interface_ptr_member_accessor<MODE>(expr, store_locations);
 
 			case sema::Expr::Kind::INDEXER: return this->get_expr_impl_indexer<MODE>(expr, store_locations);
 
@@ -6087,7 +6131,7 @@ namespace pcit::panther{
 					this->context.getTypeManager().getInterface(make_interface_ptr.interfaceID);
 				
 
-				if(interface_type.methods.size() == 1){
+				if(interface_type.methodsAndMembers.size() == 1){
 					const pir::Function::ID vtable_method = this->data.get_single_method_vtable(
 						Data::VTableID(make_interface_ptr.interfaceID, make_interface_ptr.implTypeID)
 					);
@@ -6253,14 +6297,16 @@ namespace pcit::panther{
 			const BaseType::Interface& interface_type =
 				this->context.getTypeManager().getInterface(interface_call.interfaceID);
 
-			if(interface_type.methods.size() == 1){
+			if(interface_type.methodsAndMembers.size() == 1){
 				return vtable;
 
 			}else{
+				const Data::InterfaceInfo& data_interface_info = this->data.get_interface(interface_call.interfaceID);
+
 				const pir::Expr target_func_ptr = this->handler.createCalcPtr(
 					vtable,
-					this->module.createPtrType(),
-					evo::SmallVector<pir::CalcPtr::Index>{interface_call.vtableFuncIndex},
+					*data_interface_info.vtable_type,
+					evo::SmallVector<pir::CalcPtr::Index>{0, interface_call.vtableFuncIndex},
 					this->name(".VTABLE.FUNC.PTR")
 				);
 				return this->handler.createLoad(
@@ -6393,6 +6439,101 @@ namespace pcit::panther{
 			}
 		}
 	}
+
+
+	template<SemaToPIR::GetExprMode MODE>
+	auto SemaToPIR::get_expr_impl_interface_ptr_member_accessor(
+		sema::Expr expr, evo::ArrayProxy<pir::Expr> store_locations
+	) -> std::optional<pir::Expr> {
+		if constexpr(MODE == GetExprMode::DISCARD){
+			return std::nullopt;
+
+		}else{
+			const sema::InterfacePtrMemberAccessor& interface_ptr_member_accessor =
+				this->context.getSemaBuffer().getInterfacePtrMemberAccessor(expr.interfacePtrMemberAccessorID());
+
+			const pir::Type interface_ptr_type = this->data.getInterfacePtrType(this->module).pir_type;
+
+
+			const pir::Expr output = [&]() -> pir::Expr {
+				if constexpr(MODE == GetExprMode::REGISTER){
+					return this->handler.createAlloca(interface_ptr_type, this->name(".INTERFACE_PTR_MEMBER_ACCESSOR"));
+					
+				}else if constexpr(MODE == GetExprMode::POINTER){
+					return this->handler.createAlloca(interface_ptr_type, this->name("INTERFACE_PTR_MEMBER_ACCESSOR"));
+					
+				}else{
+					return store_locations[0];
+				}
+			}();
+
+
+			const pir::Expr target = this->get_expr_pointer(interface_ptr_member_accessor.value);
+
+
+			const pir::Expr target_this = this->handler.createCalcPtr(
+				target,
+				interface_ptr_type,
+				evo::SmallVector<pir::CalcPtr::Index>{0, 0},
+				this->name(".INTERFACE_PTR_MEMBER_ACCESSOR.SRC_THIS_PTR")
+			);
+
+			const pir::Expr dst_this = this->handler.createCalcPtr(
+				output,
+				interface_ptr_type,
+				evo::SmallVector<pir::CalcPtr::Index>{0, 0},
+				this->name(".INTERFACE_PTR_MEMBER_ACCESSOR.DST_THIS_PTR")
+			);
+
+			this->handler.createMemcpy(dst_this, target_this, this->module.createPtrType());
+
+
+
+
+			const pir::Expr target_vtable_ptr = this->handler.createCalcPtr(
+				target,
+				interface_ptr_type,
+				evo::SmallVector<pir::CalcPtr::Index>{0, 1},
+				this->name(".INTERFACE_PTR_MEMBER_ACCESSOR.SRC_VTABLE_PTR_PTR")
+			);
+
+			const pir::Expr dst_vtable_ptr = this->handler.createCalcPtr(
+				output,
+				interface_ptr_type,
+				evo::SmallVector<pir::CalcPtr::Index>{0, 1},
+				this->name(".INTERFACE_PTR_MEMBER_ACCESSOR.DST_VTABLE_PTR_PTR")
+			);
+
+			const Data::InterfaceInfo& interface_info =
+				this->data.get_interface(interface_ptr_member_accessor.currentInterfaceID);
+
+			const pir::Expr new_vtable_ptr = this->handler.createCalcPtr(
+				target_vtable_ptr,
+				*interface_info.vtable_type,
+				evo::SmallVector<pir::CalcPtr::Index>{0, int64_t(interface_ptr_member_accessor.accessorIndex)},
+				this->name(".INTERFACE_PTR_MEMBER_ACCESSOR.NEW_VTABLE_PTR")
+			);
+
+			this->handler.createMemcpy(dst_vtable_ptr, new_vtable_ptr, this->module.createPtrType());
+
+
+			if constexpr(MODE == GetExprMode::REGISTER){
+				return this->handler.createLoad(
+					output, interface_ptr_type, this->name("INTERFACE_PTR_MEMBER_ACCESSOR")
+				);
+				
+			}else if constexpr(MODE == GetExprMode::POINTER){
+				return output;
+				
+			}else{
+				return std::nullopt;
+			}
+		}
+
+		
+	}
+
+
 
 
 	template<SemaToPIR::GetExprMode MODE>
@@ -7876,14 +8017,18 @@ namespace pcit::panther{
 				attempt_func_interface_call.interfaceID
 			);
 
-			if(interface_type.methods.size() == 1){
+			if(interface_type.methodsAndMembers.size() == 1){
 				return vtable;
 
 			}else{
+				const Data::InterfaceInfo& data_interface_info = this->data.get_interface(
+					attempt_func_interface_call.interfaceID
+				);
+
 				const pir::Expr target_func_ptr = this->handler.createCalcPtr(
 					vtable,
-					this->module.createPtrType(),
-					evo::SmallVector<pir::CalcPtr::Index>{attempt_func_interface_call.vtableFuncIndex},
+					*data_interface_info.vtable_type,
+					evo::SmallVector<pir::CalcPtr::Index>{0, attempt_func_interface_call.vtableFuncIndex},
 					this->name(".VTABLE.FUNC.PTR")
 				);
 				return this->handler.createLoad(
@@ -8390,14 +8535,17 @@ namespace pcit::panther{
 				attempt_func_interface_call.interfaceID
 			);
 
-			if(interface_type.methods.size() == 1){
+			if(interface_type.methodsAndMembers.size() == 1){
 				return vtable;
 
 			}else{
+				const Data::InterfaceInfo& data_interface_info =
+					this->data.get_interface(attempt_func_interface_call.interfaceID);
+
 				const pir::Expr target_func_ptr = this->handler.createCalcPtr(
 					vtable,
-					this->module.createPtrType(),
-					evo::SmallVector<pir::CalcPtr::Index>{attempt_func_interface_call.vtableFuncIndex},
+					*data_interface_info.vtable_type,
+					evo::SmallVector<pir::CalcPtr::Index>{0, attempt_func_interface_call.vtableFuncIndex},
 					this->name(".VTABLE.FUNC.PTR")
 				);
 				return this->handler.createLoad(
@@ -14812,7 +14960,7 @@ namespace pcit::panther{
 				const auto vtable_id = Data::VTableID(make_interface_ptr.interfaceID, make_interface_ptr.implTypeID);
 
 				const pir::GlobalVar::Value vtable_value = [&]() -> auto {
-					if(interface_type.methods.size() == 1){
+					if(interface_type.methodsAndMembers.size() == 1){
 						return this->handler.createFunctionPointer(this->data.get_single_method_vtable(vtable_id));
 					}else{
 						return this->handler.createGlobalValue(this->data.get_vtable(vtable_id));
@@ -14966,28 +15114,29 @@ namespace pcit::panther{
 				return this->get_global_var_value(global_var.value.as<sema::Expr>());
 			} break;
 
-			case sema::Expr::Kind::MODULE_IDENT:               case sema::Expr::Kind::INTRINSIC_FUNC:
+			case sema::Expr::Kind::MODULE_IDENT:                  case sema::Expr::Kind::INTRINSIC_FUNC:
 			case sema::Expr::Kind::TEMPLATED_INTRINSIC_FUNC_INSTANTIATION:
-			case sema::Expr::Kind::COPY:                       case sema::Expr::Kind::MOVE:
-			case sema::Expr::Kind::FORWARD:                    case sema::Expr::Kind::FUNC_CALL:
-			case sema::Expr::Kind::ASM:                        case sema::Expr::Kind::FUNC_PTR:
-			case sema::Expr::Kind::OPTIONAL_NULL_CHECK:        case sema::Expr::Kind::OPTIONAL_EXTRACT:
-			case sema::Expr::Kind::DEREF:                      case sema::Expr::Kind::OR_ELSE:
-			case sema::Expr::Kind::ACCESSOR:                   case sema::Expr::Kind::UNION_ACCESSOR:
-			case sema::Expr::Kind::LOGICAL_AND:                case sema::Expr::Kind::LOGICAL_OR:
-			case sema::Expr::Kind::TRY_ELSE_EXPR:              case sema::Expr::Kind::TRY_ELSE_INTERFACE_EXPR:
-			case sema::Expr::Kind::TRY_CATCH_EXPR:             case sema::Expr::Kind::TRY_CATCH_INTERFACE_EXPR:
-			case sema::Expr::Kind::BLOCK_EXPR:                 case sema::Expr::Kind::FAKE_TERM_INFO:
-			case sema::Expr::Kind::INTERFACE_PTR_EXTRACT_THIS: case sema::Expr::Kind::INTERFACE_CALL:
-			case sema::Expr::Kind::INDEXER:                    case sema::Expr::Kind::ARRAY_REF_INDEXER:
-			case sema::Expr::Kind::ARRAY_REF_SIZE:             case sema::Expr::Kind::ARRAY_REF_DIMENSIONS:
-			case sema::Expr::Kind::ARRAY_REF_DATA:             case sema::Expr::Kind::ARRAY_REF_SUBARRAY:
-			case sema::Expr::Kind::UNION_TAG_CMP:              case sema::Expr::Kind::SAME_TYPE_CMP:
-			case sema::Expr::Kind::PARAM:                      case sema::Expr::Kind::VARIADIC_PARAM:
-			case sema::Expr::Kind::RETURN_PARAM:               case sema::Expr::Kind::ERROR_RETURN_PARAM:
-			case sema::Expr::Kind::BLOCK_EXPR_OUTPUT:          case sema::Expr::Kind::EXCEPT_PARAM:
-			case sema::Expr::Kind::FOR_PARAM:                  case sema::Expr::Kind::OPT_COND_UNWRAP:
-			case sema::Expr::Kind::VAR:                        case sema::Expr::Kind::FUNC: {
+			case sema::Expr::Kind::COPY:                          case sema::Expr::Kind::MOVE:
+			case sema::Expr::Kind::FORWARD:                       case sema::Expr::Kind::FUNC_CALL:
+			case sema::Expr::Kind::ASM:                           case sema::Expr::Kind::FUNC_PTR:
+			case sema::Expr::Kind::OPTIONAL_NULL_CHECK:           case sema::Expr::Kind::OPTIONAL_EXTRACT:
+			case sema::Expr::Kind::DEREF:                         case sema::Expr::Kind::OR_ELSE:
+			case sema::Expr::Kind::ACCESSOR:                      case sema::Expr::Kind::UNION_ACCESSOR:
+			case sema::Expr::Kind::LOGICAL_AND:                   case sema::Expr::Kind::LOGICAL_OR:
+			case sema::Expr::Kind::TRY_ELSE_EXPR:                 case sema::Expr::Kind::TRY_ELSE_INTERFACE_EXPR:
+			case sema::Expr::Kind::TRY_CATCH_EXPR:                case sema::Expr::Kind::TRY_CATCH_INTERFACE_EXPR:
+			case sema::Expr::Kind::BLOCK_EXPR:                    case sema::Expr::Kind::FAKE_TERM_INFO:
+			case sema::Expr::Kind::INTERFACE_PTR_EXTRACT_THIS:    case sema::Expr::Kind::INTERFACE_CALL:
+			case sema::Expr::Kind::INTERFACE_PTR_MEMBER_ACCESSOR: case sema::Expr::Kind::INDEXER:
+			case sema::Expr::Kind::ARRAY_REF_INDEXER:             case sema::Expr::Kind::ARRAY_REF_SIZE:
+			case sema::Expr::Kind::ARRAY_REF_DIMENSIONS:          case sema::Expr::Kind::ARRAY_REF_DATA:
+			case sema::Expr::Kind::ARRAY_REF_SUBARRAY:            case sema::Expr::Kind::UNION_TAG_CMP:
+			case sema::Expr::Kind::SAME_TYPE_CMP:                 case sema::Expr::Kind::PARAM:
+			case sema::Expr::Kind::VARIADIC_PARAM:                case sema::Expr::Kind::RETURN_PARAM:
+			case sema::Expr::Kind::ERROR_RETURN_PARAM:            case sema::Expr::Kind::BLOCK_EXPR_OUTPUT:
+			case sema::Expr::Kind::EXCEPT_PARAM:                  case sema::Expr::Kind::FOR_PARAM:
+			case sema::Expr::Kind::OPT_COND_UNWRAP:               case sema::Expr::Kind::VAR:
+			case sema::Expr::Kind::FUNC: {
 				evo::debugFatalBreak("Not valid global var value");
 			} break;
 		}

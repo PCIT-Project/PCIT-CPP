@@ -688,21 +688,21 @@ namespace pcit::panther{
 				return std::string_view();
 			} break;
 
-			case AST::Kind::RETURN:              case AST::Kind::ERROR:            case AST::Kind::BREAK:
-			case AST::Kind::CONTINUE:            case AST::Kind::DELETE:           case AST::Kind::CONDITIONAL:
-			case AST::Kind::WHILE:               case AST::Kind::FOR:              case AST::Kind::SWITCH:
-			case AST::Kind::DEFER:               case AST::Kind::UNREACHABLE:      case AST::Kind::BLOCK:
-			case AST::Kind::INDEXER:             case AST::Kind::TEMPLATE_PACK:    case AST::Kind::TEMPLATED_EXPR:
-			case AST::Kind::PREFIX:              case AST::Kind::INFIX:            case AST::Kind::POSTFIX:
-			case AST::Kind::MULTI_ASSIGN:        case AST::Kind::NEW:              case AST::Kind::ARRAY_INIT_NEW:
-			case AST::Kind::DESIGNATED_INIT_NEW: case AST::Kind::TRY_ELSE:         case AST::Kind::TRY_CATCH:
-			case AST::Kind::UNSAFE:              case AST::Kind::ASM:              case AST::Kind::DEDUCER:
-			case AST::Kind::ARRAY_TYPE:          case AST::Kind::FUNC_TYPE:        case AST::Kind::INTERFACE_MAP:
-			case AST::Kind::TYPE:                case AST::Kind::TYPEID_CONVERTER: case AST::Kind::ATTRIBUTE_BLOCK:
-			case AST::Kind::ATTRIBUTE:           case AST::Kind::PRIMITIVE_TYPE:   case AST::Kind::IDENT:
-			case AST::Kind::TYPE_THIS:           case AST::Kind::INTRINSIC:        case AST::Kind::LITERAL:
-			case AST::Kind::UNINIT:              case AST::Kind::ZEROINIT:         case AST::Kind::THIS:
-			case AST::Kind::DISCARD: {
+			case AST::Kind::INTERFACE_MEMBER: case AST::Kind::RETURN:              case AST::Kind::ERROR:
+			case AST::Kind::BREAK:            case AST::Kind::CONTINUE:            case AST::Kind::DELETE:
+			case AST::Kind::CONDITIONAL:      case AST::Kind::WHILE:               case AST::Kind::FOR:
+			case AST::Kind::SWITCH:           case AST::Kind::DEFER:               case AST::Kind::UNREACHABLE:
+			case AST::Kind::BLOCK:            case AST::Kind::INDEXER:             case AST::Kind::TEMPLATE_PACK:
+			case AST::Kind::TEMPLATED_EXPR:   case AST::Kind::PREFIX:              case AST::Kind::INFIX:
+			case AST::Kind::POSTFIX:          case AST::Kind::MULTI_ASSIGN:        case AST::Kind::NEW:
+			case AST::Kind::ARRAY_INIT_NEW:   case AST::Kind::DESIGNATED_INIT_NEW: case AST::Kind::TRY_ELSE:
+			case AST::Kind::TRY_CATCH:        case AST::Kind::UNSAFE:              case AST::Kind::ASM:
+			case AST::Kind::DEDUCER:          case AST::Kind::ARRAY_TYPE:          case AST::Kind::FUNC_TYPE:
+			case AST::Kind::INTERFACE_MAP:    case AST::Kind::TYPE:                case AST::Kind::TYPEID_CONVERTER:
+			case AST::Kind::ATTRIBUTE_BLOCK:  case AST::Kind::ATTRIBUTE:           case AST::Kind::PRIMITIVE_TYPE:
+			case AST::Kind::IDENT:            case AST::Kind::TYPE_THIS:           case AST::Kind::INTRINSIC:
+			case AST::Kind::LITERAL:          case AST::Kind::UNINIT:              case AST::Kind::ZEROINIT:
+			case AST::Kind::THIS:             case AST::Kind::DISCARD: {
 				this->context.emitError("Invalid global statement", Diagnostic::Location::get(stmt, this->source));
 				return evo::resultError;
 			};
@@ -1663,7 +1663,12 @@ namespace pcit::panther{
 		// methods
 		this->symbol_namespaces.emplace_back(nullptr);
 		for(const AST::Node& method : interface_def.methods){
-			if(this->analyze_local_func(method).isError()){ return evo::resultError; }
+			if(method.kind() == AST::Kind::FUNC_DEF){
+				if(this->analyze_local_func(method).isError()){ return evo::resultError; }
+			}else{
+				const AST::InterfaceMember& interface_member = this->source.getASTBuffer().getInterfaceMember(method);
+				if(this->analyze_interface_member(interface_member).isError()){ return evo::resultError; }
+			}
 		}
 		this->symbol_namespaces.pop_back();
 
@@ -1834,11 +1839,11 @@ namespace pcit::panther{
 
 		for(const AST::InterfaceImpl::Method& method : interface_impl.methods){
 			if(in_def || method.value.is<AST::Node>()){
-				const evo::Result<SymbolProc::ID> func_symbol_proc_id = this->build(method.value.as<AST::Node>());
-				if(func_symbol_proc_id.isError()){ return evo::resultError; }
+				const evo::Result<SymbolProc::ID> method_symbol_proc_id = this->build(method.value.as<AST::Node>());
+				if(method_symbol_proc_id.isError()){ return evo::resultError; }
 
 				SymbolProc& func_symbol_proc =
-					this->context.symbol_proc_manager.getSymbolProc(func_symbol_proc_id.value());
+					this->context.symbol_proc_manager.getSymbolProc(method_symbol_proc_id.value());
 
 
 				func_symbol_proc.is_local_symbol = true;
@@ -1849,7 +1854,9 @@ namespace pcit::panther{
 
 
 				this->add_instruction(
-					this->context.symbol_proc_manager.createInterfaceInDefImplMethod(func_symbol_proc_id.value())
+					this->context.symbol_proc_manager.createInterfaceInDefImplMethod(
+						method_symbol_proc_id.value(), method.value.as<AST::Node>().kind() == AST::Kind::INTERFACE_IMPL
+					)
 				);
 				
 			}else{
@@ -1880,7 +1887,6 @@ namespace pcit::panther{
 
 		return evo::Result<>();
 	}
-
 
 
 	auto SymbolProcBuilder::build_when_conditional(
@@ -2644,10 +2650,11 @@ namespace pcit::panther{
 			case AST::Kind::ZEROINIT:            evo::debugFatalBreak("Invalid statment");
 			case AST::Kind::DISCARD:             evo::debugFatalBreak("Invalid statment");
 
-			case AST::Kind::NEW:            case AST::Kind::INTERFACE_IMPL: case AST::Kind::INDEXER:
-			case AST::Kind::TEMPLATED_EXPR: case AST::Kind::PREFIX:         case AST::Kind::POSTFIX:
-			case AST::Kind::IDENT:          case AST::Kind::TYPE_THIS:      case AST::Kind::INTRINSIC:
-			case AST::Kind::LITERAL:        case AST::Kind::THIS: {
+			case AST::Kind::NEW:       case AST::Kind::INTERFACE_IMPL: case AST::Kind::INTERFACE_MEMBER:
+			case AST::Kind::INDEXER:   case AST::Kind::TEMPLATED_EXPR: case AST::Kind::PREFIX:
+			case AST::Kind::POSTFIX:   case AST::Kind::IDENT:          case AST::Kind::TYPE_THIS:
+			case AST::Kind::INTRINSIC: case AST::Kind::LITERAL:
+			case AST::Kind::THIS: {
 				this->emit_fatal("Invalid local statement", stmt);
 				return evo::resultError;
 			} break;
@@ -2845,6 +2852,19 @@ namespace pcit::panther{
 
 		this->add_instruction(
 			this->context.symbol_proc_manager.createWaitOnSubSymbolProcDef(interface_symbol_proc_id.value())
+		);
+		return evo::Result<>();
+	}
+
+	auto SymbolProcBuilder::analyze_interface_member(const AST::InterfaceMember& interface_member) -> evo::Result<> {
+		const evo::Result<SymbolProc::TypeID> interface_type = this->analyze_type<true>(
+			this->source.getASTBuffer().getType(interface_member.interface)
+		);
+		if(interface_type.isError()){ return evo::resultError; }
+
+
+		this->add_instruction(
+			this->context.symbol_proc_manager.createInterfaceMember(interface_member, interface_type.value())
 		);
 		return evo::Result<>();
 	}
@@ -4055,14 +4075,19 @@ namespace pcit::panther{
 					}
 				} break;
 
-				case AST::Kind::VAR_DEF:         case AST::Kind::FUNC_DEF:      case AST::Kind::DELETED_SPECIAL_METHOD:
-				case AST::Kind::ALIAS_DEF:       case AST::Kind::STRUCT_DEF:    case AST::Kind::UNION_DEF:
-				case AST::Kind::ENUM_DEF:        case AST::Kind::INTERFACE_DEF: case AST::Kind::INTERFACE_IMPL:
-				case AST::Kind::RETURN:          case AST::Kind::ERROR:         case AST::Kind::UNREACHABLE:
-				case AST::Kind::BREAK:           case AST::Kind::CONTINUE:      case AST::Kind::CONDITIONAL:
-				case AST::Kind::WHEN_CONDITIONAL:case AST::Kind::WHILE:         case AST::Kind::DEFER:
-				case AST::Kind::TEMPLATE_PACK:   case AST::Kind::MULTI_ASSIGN:  case AST::Kind::ATTRIBUTE_BLOCK:
-				case AST::Kind::ATTRIBUTE:       case AST::Kind::PRIMITIVE_TYPE:case AST::Kind::DISCARD: {
+				case AST::Kind::VAR_DEF:                case AST::Kind::FUNC_DEF:
+				case AST::Kind::DELETED_SPECIAL_METHOD: case AST::Kind::ALIAS_DEF:
+				case AST::Kind::STRUCT_DEF:             case AST::Kind::UNION_DEF:
+				case AST::Kind::ENUM_DEF:               case AST::Kind::INTERFACE_DEF:
+				case AST::Kind::INTERFACE_IMPL:         case AST::Kind::INTERFACE_MEMBER:
+				case AST::Kind::RETURN:                 case AST::Kind::ERROR:
+				case AST::Kind::UNREACHABLE:            case AST::Kind::BREAK:
+				case AST::Kind::CONTINUE:               case AST::Kind::CONDITIONAL:
+				case AST::Kind::WHEN_CONDITIONAL:       case AST::Kind::WHILE:
+				case AST::Kind::DEFER:                  case AST::Kind::TEMPLATE_PACK:
+				case AST::Kind::MULTI_ASSIGN:           case AST::Kind::ATTRIBUTE_BLOCK:
+				case AST::Kind::ATTRIBUTE:              case AST::Kind::PRIMITIVE_TYPE:
+				case AST::Kind::DISCARD: {
 					evo::debugFatalBreak("Invalid ast expr kind");
 				} break;
 			}

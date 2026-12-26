@@ -634,7 +634,7 @@ namespace pcit::pir{
 				std::string&& struct_name,
 				evo::SmallVector<Type>&& members,
 				bool is_packed,
-				std::optional<uint32_t> alignment = std::nullopt
+				std::optional<uint32_t> alignment = std::nullopt // default
 			) -> Type {
 				#if defined(PCIT_CONFIG_DEBUG)
 					this->check_global_name_reuse(struct_name);

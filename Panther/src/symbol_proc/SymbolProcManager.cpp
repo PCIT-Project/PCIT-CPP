@@ -248,7 +248,7 @@ namespace pcit::panther{
 						break; case AST::Kind::FUNC_CALL:        printer.printlnGray("\tAST Node: FUNC_CALL");
 						break; default: 
 							printer.printlnRed(
-								"\nAST Node: {{UNKNOWN ({})}}", evo::to_underlying(symbol_proc.ast_node.kind())
+								"\tAST Node: {{UNKNOWN ({})}}", evo::to_underlying(symbol_proc.ast_node.kind())
 							);
 					}
 
@@ -310,7 +310,7 @@ namespace pcit::panther{
 					break; case AST::Kind::FUNC_CALL:        print_field(printer, "AST Node", "FUNC_CALL");
 					break; default:
 						printer.printlnRed(
-							"\nAST Node: {{UNKNOWN ({})}}", evo::to_underlying(symbol_proc.ast_node.kind())
+							"\tAST Node: {{UNKNOWN ({})}}", evo::to_underlying(symbol_proc.ast_node.kind())
 						);
 				}
 

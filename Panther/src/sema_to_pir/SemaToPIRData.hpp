@@ -119,6 +119,7 @@ namespace pcit::panther{
 
 
 			struct InterfaceInfo{
+				std::optional<pir::Type> vtable_type;
 				evo::SmallVector<std::optional<pir::Type>> error_return_types;
 			};
 

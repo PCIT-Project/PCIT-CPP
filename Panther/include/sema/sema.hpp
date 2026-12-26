@@ -346,6 +346,15 @@ namespace pcit::panther::sema{
 	};
 
 
+	struct InterfacePtrMemberAccessor{
+		using ID = InterfacePtrMemberAccessorID;
+		
+		Expr value;
+		BaseType::Interface::ID currentInterfaceID;
+		size_t accessorIndex;
+	};
+
+
 	struct Indexer{
 		using ID = IndexerID;
 

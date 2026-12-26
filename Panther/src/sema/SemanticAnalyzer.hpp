@@ -137,6 +137,7 @@ namespace pcit::panther{
 				-> Result;
 			[[nodiscard]] auto instr_interface_impl_def(const Instruction::InterfaceImplDef& instr) -> Result;
 			[[nodiscard]] auto instr_interface_impl_comptime_pir() -> Result;
+			[[nodiscard]] auto instr_interface_member(const Instruction::InterfaceMember& instr) -> Result;
 
 
 
@@ -415,6 +416,20 @@ namespace pcit::panther{
 				const TermInfo& lhs,
 				TypeInfo::ID decayed_lhs_type_id,
 				const TypeInfo& decayed_lhs_type
+			) -> Result;
+
+
+
+			template<bool IS_COMPTIME>
+			[[nodiscard]] auto interface_accessor_of_member(
+				const Instruction::Accessor<IS_COMPTIME>& instr,
+				const TermInfo& lhs,
+				BaseType::Interface::ID interface_id,
+				const BaseType::Interface::InterfaceMember& member,
+				size_t accessor_index,
+				std::optional<TypeInfo::ID> impl_instantiation_type_id,
+				bool is_mut,
+				bool is_polymorphic
 			) -> Result;
 
 

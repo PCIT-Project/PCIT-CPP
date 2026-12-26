@@ -842,6 +842,23 @@ namespace pcit::panther{
 
 
 			//////////////////
+			// InterfaceMember
+
+			[[nodiscard]] auto createInterfaceMember(auto&&... args) -> Instruction {
+				return Instruction(
+					Instruction::Kind::INTERFACE_MEMBER,
+					this->interface_members.emplace_back(std::forward<decltype(args)>(args)...)
+				);
+			}
+
+			[[nodiscard]] auto getInterfaceMember(Instruction instr) const -> const Instruction::InterfaceMember& {
+				evo::debugAssert(instr.kind() == Instruction::Kind::INTERFACE_MEMBER, "Not a InterfaceMember");
+				return this->interface_members[instr._index];
+			}
+
+
+
+			//////////////////
 			// LocalVar
 
 			[[nodiscard]] auto createLocalVar(auto&&... args) -> Instruction {
@@ -3622,6 +3639,7 @@ namespace pcit::panther{
 			core::SyncLinearStepAlloc<Instruction::InterfaceImplMethodLookup, uint32_t> interface_impl_method_lookups{};
 			core::SyncLinearStepAlloc<Instruction::InterfaceInDefImplMethod, uint32_t> interface_in_def_impl_method{};
 			core::SyncLinearStepAlloc<Instruction::InterfaceImplDef, uint32_t> interface_impl_defs{};
+			core::SyncLinearStepAlloc<Instruction::InterfaceMember, uint32_t> interface_members{};
 			core::SyncLinearStepAlloc<Instruction::LocalVar, uint32_t> local_vars{};
 			core::SyncLinearStepAlloc<Instruction::LocalFuncAlias, uint32_t> local_func_aliass{};
 			core::SyncLinearStepAlloc<Instruction::LocalAlias, uint32_t> local_aliass{};

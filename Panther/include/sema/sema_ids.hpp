@@ -167,6 +167,10 @@ namespace pcit::panther::sema{
 		using core::UniqueID<uint32_t, InterfaceCallID>::UniqueID;
 	};
 
+	struct InterfacePtrMemberAccessorID : public core::UniqueID<uint32_t, struct InterfacePtrMemberAccessorID> {
+		using core::UniqueID<uint32_t, InterfacePtrMemberAccessorID>::UniqueID;
+	};
+
 	struct IndexerID : public core::UniqueID<uint32_t, struct IndexerID> {
 		using core::UniqueID<uint32_t, IndexerID>::UniqueID;
 	};
@@ -740,6 +744,18 @@ namespace pcit::core{
 		}
 
 		static constexpr auto has_value(const panther::sema::InterfaceCallID& id) -> bool {
+			return id.get() != std::numeric_limits<uint32_t>::max();
+		}
+	};
+
+
+	template<>
+	struct OptionalInterface<panther::sema::InterfacePtrMemberAccessorID>{
+		static constexpr auto init(panther::sema::InterfacePtrMemberAccessorID* id) -> void {
+			std::construct_at(id, std::numeric_limits<uint32_t>::max());
+		}
+
+		static constexpr auto has_value(const panther::sema::InterfacePtrMemberAccessorID& id) -> bool {
 			return id.get() != std::numeric_limits<uint32_t>::max();
 		}
 	};
@@ -1812,6 +1828,22 @@ namespace std{
 		public:
 			using pcit::core::Optional<pcit::panther::sema::InterfaceCallID>::Optional;
 			using pcit::core::Optional<pcit::panther::sema::InterfaceCallID>::operator=;
+	};
+
+
+
+	template<>
+	struct hash<pcit::panther::sema::InterfacePtrMemberAccessorID>{
+		auto operator()(pcit::panther::sema::InterfacePtrMemberAccessorID id) const noexcept -> size_t {
+			return std::hash<uint32_t>{}(id.get());
+		};
+	};
+	template<>
+	class optional<pcit::panther::sema::InterfacePtrMemberAccessorID>
+		: public pcit::core::Optional<pcit::panther::sema::InterfacePtrMemberAccessorID>{
+		public:
+			using pcit::core::Optional<pcit::panther::sema::InterfacePtrMemberAccessorID>::Optional;
+			using pcit::core::Optional<pcit::panther::sema::InterfacePtrMemberAccessorID>::operator=;
 	};
 
 

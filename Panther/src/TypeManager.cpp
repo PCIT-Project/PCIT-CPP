@@ -385,6 +385,41 @@ namespace pcit::panther{
 	}
 
 
+	auto BaseType::Interface::getInterfaceMemberName(
+		const InterfaceMember& interface_member, const class panther::SourceManager& source_manager
+	) const -> std::string_view {
+		const Source& source = source_manager[this->sourceID.as<Source::ID>()];
+		return source.getTokenBuffer()[interface_member.ident].getString();
+	}
+	auto BaseType::Interface::getInterfaceMemberPrintName(
+		const InterfaceMember& interface_member, const class panther::SourceManager& source_manager
+	) const -> std::string_view {
+		const Source& source = source_manager[this->sourceID.as<Source::ID>()];
+		return source.getTokenBuffer()[interface_member.ident].getPrintName();
+	}
+
+
+	auto BaseType::Interface::isInlineVTable([[maybe_unused]] const class TypeManager& type_manager) const -> bool {
+		evo::debugAssert(this->isPolymorphic, "Must be polymorphic to have a vtable");
+
+		const Interface* target_interface = this;
+
+		while(true){
+			if(target_interface->methodsAndMembers.size() > 1){ return false; }
+			if(target_interface->methodsAndMembers.size() == 0){ return true; }
+			if(target_interface->methodsAndMembers[0].is<sema::FuncID>()){ return true; }
+
+			// TODO(FUTURE): make single member with single method, inline
+			//               (also then remove [[maybe_unused]])
+			return false;
+
+			// target_interface = &type_manager.getInterface(
+			// 	target_interface->methodsAndMembers[0].as<InterfaceMember>().interfaceID
+			// );
+		}
+	}
+
+
 
 
 

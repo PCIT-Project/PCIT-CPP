@@ -1113,12 +1113,22 @@ namespace pcit::panther{
 		struct Interface{
 			using ID = InterfaceID;
 
-			struct Impl{ // Created via TypeManager::createInterfaceIm
+
+			struct Impl{ // Created via TypeManager::createInterfaceImpl
+				struct InterfaceMember{
+					ID interfaceID;
+					TypeInfoID implTypeID;
+					const Interface::Impl& impl;
+				};
+
+				using MethodOrMember = evo::Variant<sema::FuncID, sema::TemplatedFuncID, InterfaceMember>;
+
+
 				const AST::InterfaceImpl& astInterfaceImpl;
-				evo::SmallVector<evo::Variant<sema::FuncID, sema::TemplatedFuncID>> methods{}; // may only access if symbolProc is nullopt or waited on def
+				evo::SmallVector<MethodOrMember> methodsAndMembers{}; // may only access if symbolProc is nullopt or waited on def
 				
 				std::optional<SymbolProcID> symbolProc = std::nullopt; // only need to check `isDefCompleted` if non-null
-				std::atomic<bool> isDefCompleted = false;
+				std::atomic<bool> isDefCompleted = false; // TODO(FUTURE): is this not being set properly?
 			};
 
 			struct DeducerImpl{
@@ -1181,6 +1191,15 @@ namespace pcit::panther{
 					mutable evo::StepVector<std::atomic<bool>> added_to_impl_flags{}; 
 					mutable evo::SpinLock instantiations_lock{};
 			};
+
+
+			struct InterfaceMember{
+				Token::ID ident;
+				InterfaceID interfaceID;
+			};
+
+			using MethodOrMember = evo::Variant<sema::FuncID, sema::TemplatedFuncID, InterfaceMember>;
+
 			
 			evo::Variant<SourceID, BuiltinModuleID> sourceID;
 			evo::Variant<Token::ID, BuiltinModuleStringID> name;
@@ -1190,7 +1209,7 @@ namespace pcit::panther{
 			bool isPolymorphic;
 
 			// may only be templated if `isPolymorphic == false`
-			evo::SmallVector<evo::Variant<sema::FuncID, sema::TemplatedFuncID>> methods{};
+			evo::SmallVector<MethodOrMember> methodsAndMembers{};
 
 			std::unordered_map<TypeInfoID, Impl&> impls{};
 			mutable evo::SpinLock implsLock{};
@@ -1203,6 +1222,17 @@ namespace pcit::panther{
 			[[nodiscard]] auto getName(const class panther::SourceManager& source_manager) const -> std::string_view;
 			[[nodiscard]] auto getPrintName(const class panther::SourceManager& source_manager) const
 				-> std::string_view;
+
+			[[nodiscard]] auto getInterfaceMemberName(
+				const InterfaceMember& interface_member, const class panther::SourceManager& source_manager
+			) const -> std::string_view;
+
+			[[nodiscard]] auto getInterfaceMemberPrintName(
+				const InterfaceMember& interface_member, const class panther::SourceManager& source_manager
+			) const -> std::string_view;
+
+
+			[[nodiscard]] auto isInlineVTable(const class TypeManager& type_manager) const -> bool;
 
 			[[nodiscard]] auto operator==(const Interface& rhs) const -> bool {
 				return this->sourceID == rhs.sourceID && this->name == rhs.name;

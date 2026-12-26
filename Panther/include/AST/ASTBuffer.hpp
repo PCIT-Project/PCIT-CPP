@@ -130,6 +130,10 @@ namespace pcit::panther::AST{
 			[[nodiscard]] auto getInterfaceImpl(const Node& node) const -> const InterfaceImpl&;
 
 
+			[[nodiscard]] auto createInterfaceMember(Token::ID ident, Node interface) -> Node;
+			[[nodiscard]] auto getInterfaceMember(const Node& node) const -> const InterfaceMember&;
+
+
 			[[nodiscard]] auto createReturn(
 				Token::ID keyword,
 				std::optional<Node> label,

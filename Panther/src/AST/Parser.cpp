@@ -874,7 +874,8 @@ namespace pcit::panther{
 				case Token::Kind::KEYWORD_FUNC: {
 					const Result method = this->parse_func_def<false>();
 					if(this->check_result(
-						method, "interface method definition, impl, when, or end of interface definition"
+						method,
+						"interface method definition, impl, when, interface member, or end of interface definition"
 					).isError()){
 						return Result::Code::ERROR;
 					}
@@ -886,7 +887,8 @@ namespace pcit::panther{
 					const Result impl_res = this->parse_interface_impl<false>();
 
 					if(this->check_result(
-						impl_res, "interface method definition, impl, when, or end of interface definition"
+						impl_res,
+						"interface method definition, impl, when, interface member, or end of interface definition"
 					).isError()){
 						return Result::Code::ERROR;
 					}
@@ -898,7 +900,8 @@ namespace pcit::panther{
 					const Result when_res = this->parse_conditional<true>();
 
 					if(this->check_result(
-						when_res, "interface method definition, impl, when, or end of interface definition"
+						when_res,
+						"interface method definition, impl, when, interface member, or end of interface definition"
 					).isError()){
 						return Result::Code::ERROR;
 					}
@@ -906,9 +909,23 @@ namespace pcit::panther{
 					impls.emplace_back(when_res.value());
 				} break;
 
+				case Token::Kind::KEYWORD_INTERFACE: {
+					const Result interface_member = this->parse_interface_member();
+
+					if(this->check_result(
+						interface_member,
+						"interface method definition, impl, when, interface member, or end of interface definition"
+					).isError()){
+						return Result::Code::ERROR;
+					}
+
+					methods.emplace_back(interface_member.value());
+				} break;
+
 				default: {
 					this->expected_but_got(
-						"interface method definition, impl, when, or end of interface definition", this->reader.peek()
+						"interface method definition, impl, when, interface member, or end of interface definition",
+						this->reader.peek()
 					);
 					return Result::Code::ERROR;
 				} break;
@@ -1048,6 +1065,13 @@ namespace pcit::panther{
 					methods.emplace_back(AST::ASTBuffer::getIdent(method_ident.value()), created_func_def_node);
 				} break;
 
+				case Token::Kind::KEYWORD_IMPL: {
+					const Result member_impl = this->parse_interface_impl<ALLOW_METHOD_IDENTS>();
+					if(member_impl.code() == Result::Code::ERROR){ return Result::Code::ERROR; }
+
+					methods.emplace_back(AST::ASTBuffer::getIdent(method_ident.value()), member_impl.value());
+				} break;
+
 				default: {
 					this->expected_but_got("method value in interface impl", this->reader.peek());
 					return Result::Code::ERROR;
@@ -1072,6 +1096,33 @@ namespace pcit::panther{
 		}
 
 		return this->source.ast_buffer.createInterfaceImpl(target.value(), impl_attributes.value(), std::move(methods));
+	}
+
+
+	auto Parser::parse_interface_member() -> Result {
+		if(this->assert_token(Token::Kind::KEYWORD_INTERFACE).isError()){ return Result::Code::ERROR; }
+
+		if(this->expect_num_left(4).isError()){ return Result::Code::ERROR; }
+
+		const Result ident = this->parse_ident();
+		if(this->check_result(ident, "identifier in interface member").isError()){ return Result::Code::ERROR; }
+
+		if(this->expect_token(Token::lookupKind("="), "after identifier in interface member").isError()){
+			return Result::Code::ERROR;
+		}
+
+		const Result interface = this->parse_type<TypeKind::EXPLICIT>();
+		if(this->check_result(ident, "interface in interface member").isError()){ return Result::Code::ERROR; }
+
+		if(this->expect_num_left(1).isError()){ return Result::Code::ERROR; }		
+		if(this->expect_token(Token::lookupKind(";"), "after identifier in interface member").isError()){
+			return Result::Code::ERROR;
+		}
+
+
+		return this->source.ast_buffer.createInterfaceMember(
+			AST::ASTBuffer::getIdent(ident.value()), interface.value()
+		);
 	}
 
 

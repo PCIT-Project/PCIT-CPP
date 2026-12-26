@@ -132,36 +132,37 @@ namespace pcit::panther{
 			[[nodiscard]] auto analyze_type_base(const AST::Node& ast_type_base) -> evo::Result<SymbolProc::TermInfoID>;
 
 
-			auto analyze_stmt(const AST::Node& stmt) -> evo::Result<>;
-			auto analyze_local_var(const AST::VarDef& var) -> evo::Result<>;
-			auto analyze_local_func(const AST::Node& stmt) -> evo::Result<>; // yes, param AST::Node is correct
-			auto analyze_local_func_alias(const AST::FuncAliasDef& stmt) -> evo::Result<>;
-			auto analyze_local_alias(const AST::AliasDef& alias_def) -> evo::Result<>;
-			auto analyze_local_struct(const AST::Node& stmt) -> evo::Result<>; // yes, param AST::Node is correct
-			auto analyze_local_union(const AST::Node& stmt) -> evo::Result<>; // yes, param AST::Node is correct
-			auto analyze_local_enum(const AST::Node& stmt) -> evo::Result<>; // yes, param AST::Node is correct
-			auto analyze_local_interface(const AST::Node& stmt) -> evo::Result<>; // yes, param AST::Node is correct
-			auto analyze_local_deleted_type(const AST::Node& stmt) -> evo::Result<>; // yes, param AST::Node is correct
-			auto analyze_return(const AST::Return& return_stmt) -> evo::Result<>;
-			auto analyze_error(const AST::Error& error_stmt) -> evo::Result<>;
-			auto analyze_unreachable(const AST::Unreachable& unreachable_token) -> evo::Result<>;
-			auto analyze_break(const AST::Break& break_stmt) -> evo::Result<>;
-			auto analyze_continue(const AST::Continue& continue_stmt) -> evo::Result<>;
-			auto analyze_delete(const AST::Delete& delete_stmt) -> evo::Result<>;
-			auto analyze_conditional(const AST::Conditional& conditional_stmt) -> evo::Result<>;
-			auto analyze_when_cond(const AST::WhenConditional& when_stmt) -> evo::Result<>;
-			auto analyze_when_switch(const AST::WhenSwitch& when_switch_stmt) -> evo::Result<>;
-			auto analyze_while(const AST::While& while_stmt) -> evo::Result<>;
-			auto analyze_for(const AST::For& for_stmt) -> evo::Result<>;
-			auto analyze_switch(const AST::Switch& switch_stmt) -> evo::Result<>;
-			auto analyze_defer(const AST::Defer& defer_stmt) -> evo::Result<>;
-			auto analyze_stmt_block(const AST::Block& stmt_block) -> evo::Result<>;
-			auto analyze_func_call(const AST::FuncCall& func_call) -> evo::Result<>;
-			auto analyze_assignment(const AST::Infix& infix) -> evo::Result<>;
-			auto analyze_multi_assign(const AST::MultiAssign& multi_assign) -> evo::Result<>;
-			auto analyze_try_else(const AST::TryElse& try_else) -> evo::Result<>;
-			auto analyze_unsafe(const AST::Unsafe& unsafe_stmt) -> evo::Result<>;
-			auto analyze_asm(const AST::Asm& asm_stmt) -> evo::Result<>;
+			[[nodiscard]] auto analyze_stmt(const AST::Node& stmt) -> evo::Result<>;
+			[[nodiscard]] auto analyze_local_var(const AST::VarDef& var) -> evo::Result<>;
+			[[nodiscard]] auto analyze_local_func(const AST::Node& stmt) -> evo::Result<>; // yes, param AST::Node is correct
+			[[nodiscard]] auto analyze_local_func_alias(const AST::FuncAliasDef& stmt) -> evo::Result<>;
+			[[nodiscard]] auto analyze_local_alias(const AST::AliasDef& alias_def) -> evo::Result<>;
+			[[nodiscard]] auto analyze_local_struct(const AST::Node& stmt) -> evo::Result<>; // yes, param AST::Node is correct
+			[[nodiscard]] auto analyze_local_union(const AST::Node& stmt) -> evo::Result<>; // yes, param AST::Node is correct
+			[[nodiscard]] auto analyze_local_enum(const AST::Node& stmt) -> evo::Result<>; // yes, param AST::Node is correct
+			[[nodiscard]] auto analyze_local_interface(const AST::Node& stmt) -> evo::Result<>; // yes, param AST::Node is correct
+			[[nodiscard]] auto analyze_interface_member(const AST::InterfaceMember& interface_member) -> evo::Result<>;
+			[[nodiscard]] auto analyze_local_deleted_type(const AST::Node& stmt) -> evo::Result<>; // yes, param AST::Node is correct
+			[[nodiscard]] auto analyze_return(const AST::Return& return_stmt) -> evo::Result<>;
+			[[nodiscard]] auto analyze_error(const AST::Error& error_stmt) -> evo::Result<>;
+			[[nodiscard]] auto analyze_unreachable(const AST::Unreachable& unreachable_token) -> evo::Result<>;
+			[[nodiscard]] auto analyze_break(const AST::Break& break_stmt) -> evo::Result<>;
+			[[nodiscard]] auto analyze_continue(const AST::Continue& continue_stmt) -> evo::Result<>;
+			[[nodiscard]] auto analyze_delete(const AST::Delete& delete_stmt) -> evo::Result<>;
+			[[nodiscard]] auto analyze_conditional(const AST::Conditional& conditional_stmt) -> evo::Result<>;
+			[[nodiscard]] auto analyze_when_cond(const AST::WhenConditional& when_stmt) -> evo::Result<>;
+			[[nodiscard]] auto analyze_when_switch(const AST::WhenSwitch& when_switch_stmt) -> evo::Result<>;
+			[[nodiscard]] auto analyze_while(const AST::While& while_stmt) -> evo::Result<>;
+			[[nodiscard]] auto analyze_for(const AST::For& for_stmt) -> evo::Result<>;
+			[[nodiscard]] auto analyze_switch(const AST::Switch& switch_stmt) -> evo::Result<>;
+			[[nodiscard]] auto analyze_defer(const AST::Defer& defer_stmt) -> evo::Result<>;
+			[[nodiscard]] auto analyze_stmt_block(const AST::Block& stmt_block) -> evo::Result<>;
+			[[nodiscard]] auto analyze_func_call(const AST::FuncCall& func_call) -> evo::Result<>;
+			[[nodiscard]] auto analyze_assignment(const AST::Infix& infix) -> evo::Result<>;
+			[[nodiscard]] auto analyze_multi_assign(const AST::MultiAssign& multi_assign) -> evo::Result<>;
+			[[nodiscard]] auto analyze_try_else(const AST::TryElse& try_else) -> evo::Result<>;
+			[[nodiscard]] auto analyze_unsafe(const AST::Unsafe& unsafe_stmt) -> evo::Result<>;
+			[[nodiscard]] auto analyze_asm(const AST::Asm& asm_stmt) -> evo::Result<>;
 
 
 			template<bool IS_COMPTIME>

@@ -737,6 +737,18 @@ namespace pcit::panther::sema{
 			[[nodiscard]] auto getInterfaceCall(InterfaceCall::ID id) const -> const InterfaceCall&;
 
 
+
+			///////////////////////////////////
+			// interface ptr member accessor
+
+			[[nodiscard]] auto createInterfacePtrMemberAccessor(
+				Expr value, BaseType::Interface::ID currentInterfaceID, size_t accessorIndex
+			) -> InterfacePtrMemberAccessor::ID;
+
+			[[nodiscard]] auto getInterfacePtrMemberAccessor(InterfacePtrMemberAccessor::ID id) const
+				-> const InterfacePtrMemberAccessor&;
+
+
 			///////////////////////////////////
 			// indexer
 

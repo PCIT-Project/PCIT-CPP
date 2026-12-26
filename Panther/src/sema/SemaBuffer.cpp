@@ -81,6 +81,8 @@ namespace pcit::panther::sema{
 		core::SyncLinearStepAlloc<InterfacePtrExtractThis, InterfacePtrExtractThis::ID>
 			interface_ptr_extract_thises{};
 		core::SyncLinearStepAlloc<InterfaceCall, InterfaceCall::ID> interface_calls{};
+		core::SyncLinearStepAlloc<InterfacePtrMemberAccessor, InterfacePtrMemberAccessor::ID>
+			interface_ptr_member_accessors{};
 		core::SyncLinearStepAlloc<Indexer, Indexer::ID> indexers{};
 		core::SyncLinearStepAlloc<DefaultNew, DefaultNew::ID> default_news{};
 		core::SyncLinearStepAlloc<InitArrayRef, InitArrayRef::ID> init_array_ref{};
@@ -1195,6 +1197,23 @@ namespace pcit::panther::sema{
 
 	auto SemaBuffer::getInterfaceCall(InterfaceCall::ID id) const -> const InterfaceCall& {
 		return this->internal->interface_calls[id];
+	}
+
+
+	///////////////////////////////////
+	// interface ptr member accessor
+
+	auto SemaBuffer::createInterfacePtrMemberAccessor(
+		Expr value, BaseType::Interface::ID currentInterfaceID, size_t accessorIndex
+	) -> InterfacePtrMemberAccessor::ID {
+		return this->internal->interface_ptr_member_accessors.emplace_back(
+			value, currentInterfaceID, accessorIndex
+		);
+	}
+
+	auto SemaBuffer::getInterfacePtrMemberAccessor(InterfacePtrMemberAccessor::ID id) const
+	-> const InterfacePtrMemberAccessor& {
+		return this->internal->interface_ptr_member_accessors[id];
 	}
 
 

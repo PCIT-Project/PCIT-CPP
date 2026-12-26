@@ -94,6 +94,7 @@ namespace pcit::panther{
 			[[nodiscard]] auto parse_interface_def(const AST::Node& ident) -> Result;
 			[[nodiscard]] auto parse_deleted_type_def(const AST::Node& ident) -> Result;
 			template<bool ALLOW_METHOD_IDENTS> [[nodiscard]] auto parse_interface_impl() -> Result;
+			[[nodiscard]] auto parse_interface_member() -> Result;
 			[[nodiscard]] auto parse_return() -> Result;
 			[[nodiscard]] auto parse_error() -> Result;
 			[[nodiscard]] auto parse_unreachable() -> Result;

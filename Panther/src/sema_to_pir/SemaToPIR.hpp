@@ -99,13 +99,13 @@ namespace pcit::panther{
 			auto lowerInterfaceVTableComptime(
 				BaseType::Interface::ID interface_id,
 				TypeInfo::ID type_id,
-				evo::ArrayProxy<evo::Variant<sema::Func::ID, sema::TemplatedFunc::ID>> funcs
+				evo::ArrayProxy<BaseType::Interface::Impl::MethodOrMember> funcs
 			) -> void;
 
 			auto lowerInterfaceVTableDef(
 				BaseType::Interface::ID interface_id,
 				TypeInfo::ID type_id,
-				evo::ArrayProxy<evo::Variant<sema::Func::ID, sema::TemplatedFunc::ID>> funcs
+				evo::ArrayProxy<BaseType::Interface::Impl::MethodOrMember> funcs
 			) -> void;
 			
 
@@ -143,13 +143,6 @@ namespace pcit::panther{
 			auto lower_func_def_detail(sema::Func::ID func_id, bool lower_comptime) -> void;
 
 			auto get_or_create_func_type_info(BaseType::Function::ID func_type_id) -> const Data::FuncTypeInfo&;
-
-			template<bool IS_COMPTIME>
-			auto lower_interface_vtable_def_impl(
-				BaseType::Interface::ID interface_id,
-				TypeInfo::ID type_id,
-				const evo::SmallVector<sema::Func::ID>& funcs
-			) -> void;
 
 			auto lower_stmt(const sema::Stmt& stmt) -> void;
 
@@ -301,6 +294,11 @@ namespace pcit::panther{
 
 			template<GetExprMode MODE>
 			[[nodiscard]] auto get_expr_impl_interface_call(
+				sema::Expr expr, evo::ArrayProxy<pir::Expr> store_locations
+			) -> std::optional<pir::Expr>;
+
+			template<GetExprMode MODE>
+			[[nodiscard]] auto get_expr_impl_interface_ptr_member_accessor(
 				sema::Expr expr, evo::ArrayProxy<pir::Expr> store_locations
 			) -> std::optional<pir::Expr>;
 

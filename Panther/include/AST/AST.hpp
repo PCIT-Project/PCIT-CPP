@@ -34,6 +34,7 @@ namespace pcit::panther::AST{
 		INTERFACE_DEF,
 		DELETED_TYPE_DEF,
 		INTERFACE_IMPL,
+		INTERFACE_MEMBER,
 		UNION_DEF,
 		ENUM_DEF,
 
@@ -305,6 +306,11 @@ namespace pcit::panther::AST{
 		Node target;
 		Node attributeBlock;
 		evo::SmallVector<Method> methods;
+	};
+
+	struct InterfaceMember{
+		 Token::ID ident;
+		 Node interface;
 	};
 
 

@@ -28,6 +28,7 @@ namespace pcit::panther::AST{
 		core::LinearStepAlloc<InterfaceDef, uint32_t> interface_defs{};
 		core::LinearStepAlloc<DeletedTypeDef, uint32_t> deleted_type_defs{};
 		core::LinearStepAlloc<InterfaceImpl, uint32_t> interface_impls{};
+		core::LinearStepAlloc<InterfaceMember, uint32_t> interface_members{};
 
 		core::LinearStepAlloc<Return, uint32_t> _returns{};
 		core::LinearStepAlloc<Error, uint32_t> errors{};
@@ -324,6 +325,18 @@ namespace pcit::panther::AST{
 		evo::debugAssert(node.kind() == Kind::INTERFACE_IMPL, "Node is not an InterfaceImpl");
 		return this->internal->interface_impls[node._value.node_index];
 	}
+
+
+	auto ASTBuffer::createInterfaceMember(Token::ID ident, Node interface) -> Node {
+		evo::debugAssert(this->is_locked == false, "Cannot create as buffer is locked");
+		const uint32_t node_index = this->internal->interface_members.emplace_back(ident, interface);
+		return Node(Kind::INTERFACE_MEMBER, node_index);
+	}
+	auto ASTBuffer::getInterfaceMember(const Node& node) const -> const InterfaceMember& {
+		evo::debugAssert(node.kind() == Kind::INTERFACE_MEMBER, "Node is not an InterfaceMember");
+		return this->internal->interface_members[node._value.node_index];
+	}
+	
 
 
 	auto ASTBuffer::createReturn(
