@@ -22492,10 +22492,15 @@ namespace pcit::panther{
 						const Diagnostic::Location declared_location = [&]() -> Diagnostic::Location {
 							if(arg_term_info.type_id.is<sema::TemplatedStruct::ID>()){
 								return this->get_location(arg_term_info.type_id.as<sema::TemplatedStruct::ID>());
-							}else{
+
+							}else if(arg_term_info.type_id.is<sema::AliasOfTemplate::ID>()){
 								return this->get_location(arg_term_info.type_id.as<sema::AliasOfTemplate::ID>());
+
+							}else{
+								return this->get_location(arg_term_info.type_id.as<BaseType::AliasTemplate::ID>());
 							}
 						}();
+
 
 						this->emit_error(
 							"Templated type needs to be instantiated",
@@ -27206,8 +27211,12 @@ namespace pcit::panther{
 				const Diagnostic::Location type_declared_location = [&]() -> Diagnostic::Location {
 					if(term_info.type_id.is<sema::TemplatedStruct::ID>()){
 						return this->get_location(term_info.type_id.as<sema::TemplatedStruct::ID>());
-					}else{
+
+					}else if(term_info.type_id.is<sema::AliasOfTemplate::ID>()){
 						return this->get_location(term_info.type_id.as<sema::AliasOfTemplate::ID>());
+
+					}else{
+						return this->get_location(term_info.type_id.as<BaseType::AliasTemplate::ID>());
 					}
 				}();
 

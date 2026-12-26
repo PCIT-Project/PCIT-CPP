@@ -1,6 +1,14 @@
 # Change Log
 
 <!---------------------------------->
+<a name="v0.0.456.1"></a>
+## v0.0.456.1
+
+### Panther
+- Fixed emitting error diagnostic that a templated type needs to be instantiated when it's an alias template
+
+
+<!---------------------------------->
 <a name="v0.0.456.0"></a>
 ## v0.0.456.0
 
