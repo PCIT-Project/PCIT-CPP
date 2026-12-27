@@ -1,6 +1,14 @@
 # Change Log
 
 <!---------------------------------->
+<a name="v0.0.456.5"></a>
+## v0.0.456.5
+
+### Panther
+- Fixed race condition of checking if an interface impl for that interface and type was already defined
+
+
+<!---------------------------------->
 <a name="v0.0.456.4"></a>
 ## v0.0.456.4
 

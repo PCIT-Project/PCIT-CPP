@@ -6795,10 +6795,9 @@ namespace pcit::panther{
 			this->scope.getCurrentEncapsulatingSymbol().as<BaseType::Struct::ID>();
 		const BaseType::Struct& current_struct = this->context.getTypeManager().getStruct(current_struct_id);
 
-		BaseType::Interface::Impl& interface_impl =
-			this->context.type_manager.createInterfaceImpl(instr.interface_impl);
-
-		interface_impl.symbolProc = this->symbol_proc.getID();
+		BaseType::Interface::Impl& interface_impl = this->context.type_manager.createInterfaceImpl(
+			instr.interface_impl, this->symbol_proc.getID()
+		);
 
 		this->symbol_proc.extra_info.emplace<SymbolProc::InterfaceImplInfo>(
 			target_interface_id,
@@ -9266,25 +9265,23 @@ namespace pcit::panther{
 			}();
 
 			{ // check if impl def completed
-				if(iterable_impl.isDefCompleted == false){
-					const SymbolProc::WaitOnResult wait_on_result = this->context.symbol_proc_manager
-						.getSymbolProc(*iterable_impl.symbolProc)
-						.waitOnDefIfNeeded(this->symbol_proc.getID(), this->context);
+				const SymbolProc::WaitOnResult wait_on_result = this->context.symbol_proc_manager
+					.getSymbolProc(*iterable_impl.symbolProc)
+					.waitOnDefIfNeeded(this->symbol_proc.getID(), this->context);
 
-					switch(wait_on_result){
-						case SymbolProc::WaitOnResult::NOT_NEEDED:            break;
-						case SymbolProc::WaitOnResult::WAITING_UNSUSPEND: {
-							this->context.symbol_proc_manager.symbol_proc_unsuspended();
-							this->context.add_task_to_work_manager(*iterable_impl.symbolProc);
-							[[fallthrough]];
-						}
-						case SymbolProc::WaitOnResult::WAITING:               return Result::NEED_TO_WAIT;
-						case SymbolProc::WaitOnResult::WAS_ERRORED:           return Result::ERROR;
-						case SymbolProc::WaitOnResult::WAS_PASSED_ON_BY_WHEN: evo::debugFatalBreak("Not possible");
-						case SymbolProc::WaitOnResult::CIRCULAR_DEP_DETECTED: return Result::ERROR;
-						case SymbolProc::WaitOnResult::IS_TEMPLATE_SUB_SYMBOL:
-							evo::debugFatalBreak("Shouldn't be possible");
+				switch(wait_on_result){
+					case SymbolProc::WaitOnResult::NOT_NEEDED:            break;
+					case SymbolProc::WaitOnResult::WAITING_UNSUSPEND: {
+						this->context.symbol_proc_manager.symbol_proc_unsuspended();
+						this->context.add_task_to_work_manager(*iterable_impl.symbolProc);
+						[[fallthrough]];
 					}
+					case SymbolProc::WaitOnResult::WAITING:               return Result::NEED_TO_WAIT;
+					case SymbolProc::WaitOnResult::WAS_ERRORED:           return Result::ERROR;
+					case SymbolProc::WaitOnResult::WAS_PASSED_ON_BY_WHEN: evo::debugFatalBreak("Not possible");
+					case SymbolProc::WaitOnResult::CIRCULAR_DEP_DETECTED: return Result::ERROR;
+					case SymbolProc::WaitOnResult::IS_TEMPLATE_SUB_SYMBOL:
+						evo::debugFatalBreak("Shouldn't be possible");
 				}
 			}
 
@@ -28726,7 +28723,7 @@ namespace pcit::panther{
 			}();
 
 			// wait on instantiating symbol proc if needed
-			if(interface_impl.symbolProc.has_value() && interface_impl.isDefCompleted == false){
+			if(interface_impl.symbolProc.has_value()){
 				SymbolProc& target_impl_symbol_proc =
 					this->context.symbol_proc_manager.getSymbolProc(*interface_impl.symbolProc);
 
@@ -41422,7 +41419,6 @@ namespace pcit::panther{
 
 
 
-		BaseType::Interface::Impl* existing_impl = nullptr;
 
 		const TypeInfo::ID target_type_id = [&](){
 			if(info.type_info.is<SymbolProc::InterfaceImplInfo::ParentTypeInfo>()){
@@ -41444,10 +41440,7 @@ namespace pcit::panther{
 				info.target_interface.impls.emplace(target_type_id, interface_impl);
 
 			}else{
-				if(find_existing_impl->second.isDefCompleted == false){
-					existing_impl = &find_existing_impl->second;
-					
-				}else{
+				if(this->symbol_proc.getID() != find_existing_impl->second.symbolProc){ // check needed for deducer impls
 					this->emit_error(
 						"Interface impl for this interface and type already exists",
 						instr.interface_impl,
@@ -41474,22 +41467,13 @@ namespace pcit::panther{
 		}
 
 
-
 		this->propagate_finished_def();
-
-		// TODO(FUTURE): is this correct?
-		if(existing_impl != nullptr){
-			existing_impl->isDefCompleted = true;
-		}
 
 
 
 		bool any_waiting = false;
 		for(const BaseType::Interface::Impl::MethodOrMember& method_or_member : interface_impl.methodsAndMembers){
 			if(method_or_member.is<sema::TemplatedFunc::ID>()){ continue; }
-
-
-	
 
 
 			auto method_or_member_symbol_proc_id = std::optional<SymbolProc::ID>();

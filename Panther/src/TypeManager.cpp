@@ -2672,8 +2672,10 @@ namespace pcit::panther{
 	}
 
 
-	auto TypeManager::createInterfaceImpl(const AST::InterfaceImpl& ast_node) -> BaseType::Interface::Impl& {
-		return this->interface_impls[this->interface_impls.emplace_back(ast_node)];
+	auto TypeManager::createInterfaceImpl(
+		const AST::InterfaceImpl& ast_node, std::optional<SymbolProcID> symbol_proc_id
+	) -> BaseType::Interface::Impl& {
+		return this->interface_impls[this->interface_impls.emplace_back(ast_node, symbol_proc_id)];
 	}
 
 	auto TypeManager::createInterfaceDeducerImpl(

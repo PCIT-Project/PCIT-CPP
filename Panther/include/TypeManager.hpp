@@ -1125,10 +1125,9 @@ namespace pcit::panther{
 
 
 				const AST::InterfaceImpl& astInterfaceImpl;
-				evo::SmallVector<MethodOrMember> methodsAndMembers{}; // may only access if symbolProc is nullopt or waited on def
-				
-				std::optional<SymbolProcID> symbolProc = std::nullopt; // only need to check `isDefCompleted` if non-null
-				std::atomic<bool> isDefCompleted = false; // TODO(FUTURE): is this not being set properly?
+				std::optional<SymbolProcID> symbolProc = std::nullopt; // only nullptr if def is in interface
+
+				evo::SmallVector<MethodOrMember> methodsAndMembers{}; // may only access if symbolProc is nullopt or def completed
 			};
 
 			struct DeducerImpl{
@@ -1554,7 +1553,9 @@ namespace pcit::panther{
 			[[nodiscard]] auto getInterface(BaseType::Interface::ID id)       ->       BaseType::Interface&;
 			[[nodiscard]] auto createInterface(BaseType::Interface&& new_type) -> BaseType::ID;
 			[[nodiscard]] auto getNumInterfaces() const -> size_t; // I don't love this design
-			[[nodiscard]] auto createInterfaceImpl(const AST::InterfaceImpl& ast_node) -> BaseType::Interface::Impl&;
+			[[nodiscard]] auto createInterfaceImpl(
+				const AST::InterfaceImpl& ast_node, std::optional<SymbolProcID> symbol_proc_id = std::nullopt
+			) -> BaseType::Interface::Impl&;
 			[[nodiscard]] auto createInterfaceDeducerImpl(
 				const TypeInfo::ID deducer_type_id, AST::Node ast_node, SymbolProcID symbol_proc_id
 			) -> BaseType::Interface::DeducerImpl&;
