@@ -1211,7 +1211,7 @@ namespace pcit::panther{
 		evo::debugAssert(interface_type.isPolymorphic, "Only polymorphic interfaces can have vtables");
 
 		if(interface_type.isInlineVTable(this->context.getTypeManager())){
-			if(funcs[0].is<sema::Func::ID>()){
+			if(funcs.empty() == false && funcs[0].is<sema::Func::ID>()){
 				this->data.create_single_method_vtable(
 					Data::VTableID(interface_id, type_id),
 					this->data.get_func(funcs[0].as<sema::Func::ID>()).pir_ids[0].as<pir::Function::ID>()
@@ -1301,9 +1301,14 @@ namespace pcit::panther{
 				const auto vtable_id = Data::VTableID(interface_member.interfaceID, interface_member.implTypeID);
 
 				if(member_interface.isInlineVTable(this->context.getTypeManager())){
-					vtable_values.emplace_back(
-						this->handler.createFunctionPointer(this->data.get_single_method_vtable(vtable_id))
-					);
+					if(member_interface.methodsAndMembers.empty() == false){
+						vtable_values.emplace_back(
+							this->handler.createFunctionPointer(this->data.get_single_method_vtable(vtable_id))
+						);
+
+					}else{
+						vtable_values.emplace_back(this->handler.createNullptr());
+					}
 
 				}else{
 					const pir::GlobalVar::ID vtable_global_var_id = this->data.get_vtable(vtable_id);
@@ -1345,7 +1350,7 @@ namespace pcit::panther{
 		const BaseType::Interface& interface_type = this->context.getTypeManager().getInterface(interface_id);
 		
 		if(interface_type.isInlineVTable(this->context.getTypeManager())){
-			if(funcs[0].is<sema::Func::ID>()){
+			if(funcs.empty() == false && funcs[0].is<sema::Func::ID>()){
 				const sema::Func& sema_func = this->context.getSemaBuffer().getFunc(funcs[0].as<sema::Func::ID>());
 				const BaseType::Function& func_type = this->context.getTypeManager().getFunction(sema_func.typeID);
 
@@ -1396,9 +1401,14 @@ namespace pcit::panther{
 				const auto vtable_id = Data::VTableID(interface_member.interfaceID, interface_member.implTypeID);
 
 				if(member_interface.isInlineVTable(this->context.getTypeManager())){
-					vtable_values.emplace_back(
-						this->handler.createFunctionPointer(this->data.get_single_method_vtable(vtable_id))
-					);
+					if(member_interface.methodsAndMembers.empty() == false){
+						vtable_values.emplace_back(
+							this->handler.createFunctionPointer(this->data.get_single_method_vtable(vtable_id))
+						);
+
+					}else{
+						vtable_values.emplace_back(this->handler.createNullptr());
+					}
 					
 				}else{
 					const pir::GlobalVar::ID vtable_global_var_id = this->data.get_vtable(vtable_id);

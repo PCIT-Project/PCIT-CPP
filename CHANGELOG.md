@@ -1,6 +1,14 @@
 # Change Log
 
 <!---------------------------------->
+<a name="v0.0.456.4"></a>
+## v0.0.456.4
+
+### Panther
+- Fixed lowering of interface member impls that have 0 methods or members
+
+
+<!---------------------------------->
 <a name="v0.0.456.3"></a>
 ## v0.0.456.3
 
