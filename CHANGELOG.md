@@ -1,6 +1,14 @@
 # Change Log
 
 <!---------------------------------->
+<a name="v0.0.456.2"></a>
+## v0.0.456.2
+
+### Panther
+- Fixed lowering of member methods that have inline vtables
+
+
+<!---------------------------------->
 <a name="v0.0.456.1"></a>
 ## v0.0.456.1
 

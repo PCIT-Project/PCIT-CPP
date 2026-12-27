@@ -1134,11 +1134,21 @@ namespace pcit::panther{
 				error_return_types.emplace_back(std::nullopt);
 
 				if(has_vtable){
-					const Data::InterfaceInfo& data_interface_info = this->data.get_interface(
-						method_or_member.as<BaseType::Interface::InterfaceMember>().interfaceID
-					);
+					const BaseType::Interface::ID member_interface_id =
+						method_or_member.as<BaseType::Interface::InterfaceMember>().interfaceID;
 
-					vtable_members.emplace_back(*data_interface_info.vtable_type);
+					const BaseType::Interface& member_interface =
+						this->context.getTypeManager().getInterface(member_interface_id);
+
+
+					if(member_interface.isInlineVTable(this->context.getTypeManager())){
+						vtable_members.emplace_back(this->module.createPtrType());
+						
+					}else{
+						const Data::InterfaceInfo& data_interface_info = this->data.get_interface(member_interface_id);
+						vtable_members.emplace_back(*data_interface_info.vtable_type);
+					}
+
 				}
 
 				continue;
@@ -1284,13 +1294,23 @@ namespace pcit::panther{
 				const BaseType::Interface::Impl::InterfaceMember& interface_member = 
 					method_or_member.as<BaseType::Interface::Impl::InterfaceMember>();
 
+				const BaseType::Interface& member_interface =
+					this->context.getTypeManager().getInterface(interface_member.interfaceID);
+
 
 				const auto vtable_id = Data::VTableID(interface_member.interfaceID, interface_member.implTypeID);
 
-				const pir::GlobalVar::ID vtable_global_var_id = this->data.get_vtable(vtable_id);
-				const pir::GlobalVar& vtable_global_var = this->module.getGlobalVar(vtable_global_var_id);
+				if(member_interface.isInlineVTable(this->context.getTypeManager())){
+					vtable_values.emplace_back(
+						this->handler.createFunctionPointer(this->data.get_single_method_vtable(vtable_id))
+					);
 
-				vtable_values.emplace_back(vtable_global_var.value);
+				}else{
+					const pir::GlobalVar::ID vtable_global_var_id = this->data.get_vtable(vtable_id);
+					const pir::GlobalVar& vtable_global_var = this->module.getGlobalVar(vtable_global_var_id);
+
+					vtable_values.emplace_back(vtable_global_var.value);
+				}
 			}
 		}
 
@@ -1369,13 +1389,23 @@ namespace pcit::panther{
 				const BaseType::Interface::Impl::InterfaceMember& interface_member = 
 					method_or_member.as<BaseType::Interface::Impl::InterfaceMember>();
 
+				const BaseType::Interface& member_interface =
+					this->context.getTypeManager().getInterface(interface_member.interfaceID);
+
 
 				const auto vtable_id = Data::VTableID(interface_member.interfaceID, interface_member.implTypeID);
 
-				const pir::GlobalVar::ID vtable_global_var_id = this->data.get_vtable(vtable_id);
-				const pir::GlobalVar& vtable_global_var = this->module.getGlobalVar(vtable_global_var_id);
+				if(member_interface.isInlineVTable(this->context.getTypeManager())){
+					vtable_values.emplace_back(
+						this->handler.createFunctionPointer(this->data.get_single_method_vtable(vtable_id))
+					);
+					
+				}else{
+					const pir::GlobalVar::ID vtable_global_var_id = this->data.get_vtable(vtable_id);
+					const pir::GlobalVar& vtable_global_var = this->module.getGlobalVar(vtable_global_var_id);
 
-				vtable_values.emplace_back(vtable_global_var.value);
+					vtable_values.emplace_back(vtable_global_var.value);
+				}
 			}
 		}
 
