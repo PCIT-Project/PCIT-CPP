@@ -731,6 +731,11 @@ namespace pcit::panther{
 				return this->interface_impl_decls[instr._index];
 			}
 
+			[[nodiscard]] auto getInterfaceImplDecl(Instruction instr) -> Instruction::InterfaceImplDecl& {
+				evo::debugAssert(instr.kind() == Instruction::Kind::INTERFACE_IMPL_DECL, "Not a InterfaceImplDecl");
+				return this->interface_impl_decls[instr._index];
+			}
+
 
 			//////////////////
 			// InterfaceInDefImplDecl
@@ -744,6 +749,13 @@ namespace pcit::panther{
 
 			[[nodiscard]] auto getInterfaceInDefImplDecl(Instruction instr) const
 			-> const Instruction::InterfaceInDefImplDecl& {
+				evo::debugAssert(
+					instr.kind() == Instruction::Kind::INTERFACE_IN_DEF_IMPL_DECL, "Not a InterfaceInDefImplDecl"
+				);
+				return this->interface_in_def_impl_decls[instr._index];
+			}
+
+			[[nodiscard]] auto getInterfaceInDefImplDecl(Instruction instr) -> Instruction::InterfaceInDefImplDecl& {
 				evo::debugAssert(
 					instr.kind() == Instruction::Kind::INTERFACE_IN_DEF_IMPL_DECL, "Not a InterfaceInDefImplDecl"
 				);
@@ -764,7 +776,7 @@ namespace pcit::panther{
 			[[nodiscard]] auto getInterfaceDeducerImplInstantiationDecl(Instruction instr) const
 			-> const Instruction::InterfaceDeducerImplInstantiationDecl& {
 				evo::debugAssert(
-					instr.kind() == Instruction::Kind::INTERFACE_DEDUCER_IMPL_INSTANTIATION_DECL,\
+					instr.kind() == Instruction::Kind::INTERFACE_DEDUCER_IMPL_INSTANTIATION_DECL,
 					"Not a InterfaceDeducerImplInstantiationDecl"
 				);
 				return this->interface_deducer_impl_instantiation_decls[instr._index];

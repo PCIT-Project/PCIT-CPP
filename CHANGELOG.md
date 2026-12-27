@@ -1,6 +1,14 @@
 # Change Log
 
 <!---------------------------------->
+<a name="v0.0.456.3"></a>
+## v0.0.456.3
+
+### Panther
+- Fixed semantic analysis of interface impl method when the parent impl is defined in `when`
+
+
+<!---------------------------------->
 <a name="v0.0.456.2"></a>
 ## v0.0.456.2
 

@@ -465,12 +465,14 @@ namespace pcit::panther{
 		struct InterfaceImplDecl{
 			const AST::InterfaceImpl& interface_impl;
 			SymbolProcTypeID target;
+			evo::SmallVector<SymbolProcID> symbol_scope{};
 		};
 
 		struct InterfaceInDefImplDecl{
 			const AST::InterfaceImpl& interface_impl;
 			AST::Node interface_impl_node;
 			SymbolProcTypeID target;
+			evo::SmallVector<SymbolProcID> symbol_scope{};
 		};
 
 		struct InterfaceDeducerImplInstantiationDecl{
@@ -687,7 +689,7 @@ namespace pcit::panther{
 		struct WhenSwitch{
 			struct Case{
 				evo::SmallVector<SymbolProcTermInfoID> values;
-				evo::SmallVector<SymbolProcID> symbol_scope; // SymbolProcBuilder::SymbolScope
+				evo::SmallVector<SymbolProcID> symbol_scope; // SymbolProcBuilder::SymbolScope // TODO(FUTURE): needed?
 			};
 
 			const AST::WhenSwitch& when_switch_stmt;

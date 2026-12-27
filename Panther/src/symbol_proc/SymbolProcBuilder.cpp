@@ -1826,17 +1826,31 @@ namespace pcit::panther{
 			}
 		}
 
+		SymbolScope* symbol_scope = nullptr;
 
 		if(in_def){
-			this->add_instruction(
-				this->context.symbol_proc_manager.createInterfaceInDefImplDecl(interface_impl, stmt, target.value())
-			);
+			const Instruction created_instruction = 
+				this->context.symbol_proc_manager.createInterfaceInDefImplDecl(interface_impl, stmt, target.value());
+			this->add_instruction(created_instruction);
+
+			Instruction::InterfaceInDefImplDecl& interface_in_def_impl_decl = 
+				this->context.symbol_proc_manager.getInterfaceInDefImplDecl(created_instruction);
+
+			symbol_scope = &interface_in_def_impl_decl.symbol_scope;
+
 		}else{
-			this->add_instruction(
-				this->context.symbol_proc_manager.createInterfaceImplDecl(interface_impl, target.value())
-			);
+			const Instruction created_instruction = 
+				this->context.symbol_proc_manager.createInterfaceImplDecl(interface_impl, target.value());
+			this->add_instruction(created_instruction);
+
+			Instruction::InterfaceImplDecl& interface_impl_decl = 
+				this->context.symbol_proc_manager.getInterfaceImplDecl(created_instruction);
+
+			symbol_scope = &interface_impl_decl.symbol_scope;
 		}
 
+
+		this->symbol_scopes.emplace_back(symbol_scope);
 		for(const AST::InterfaceImpl::Method& method : interface_impl.methods){
 			if(in_def || method.value.is<AST::Node>()){
 				const evo::Result<SymbolProc::ID> method_symbol_proc_id = this->build(method.value.as<AST::Node>());
@@ -1865,6 +1879,8 @@ namespace pcit::panther{
 				);
 			}
 		}
+		this->symbol_scopes.pop_back();
+
 
 		this->add_instruction(this->context.symbol_proc_manager.createInterfaceImplDef(interface_impl));
 		this->add_instruction(this->context.symbol_proc_manager.createInterfaceImplComptimePIR());

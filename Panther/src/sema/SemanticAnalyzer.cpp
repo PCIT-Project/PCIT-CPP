@@ -6779,9 +6779,13 @@ namespace pcit::panther{
 		const BaseType::Interface::ID target_interface_id = target_type.baseTypeID().interfaceID();
 		BaseType::Interface& target_interface = this->context.type_manager.getInterface(target_interface_id);
 
-		if(
-			this->scope.inEncapsulatingSymbol() == false
-			|| this->scope.getCurrentEncapsulatingSymbol().is<BaseType::Struct::ID>() == false
+		if(this->scope.inEncapsulatingSymbol() == false){
+			this->emit_error("Interface impl cannot be defined in global scope", instr.interface_impl);
+			return Result::ERROR;
+
+		}else if(
+			this->scope.getCurrentEncapsulatingSymbol().is<BaseType::Struct::ID>() == false
+			&& this->scope.getCurrentEncapsulatingSymbol().is<EncapsulatingSymbolID::InterfaceImplInfo>() == false
 		){
 			this->emit_error("Interface impl must be defined in type scope", instr.interface_impl);
 			return Result::ERROR;
@@ -6806,6 +6810,16 @@ namespace pcit::panther{
 		);
 
 		this->push_scope_level();
+
+		for(SymbolProc::ID member_stmt_id : instr.symbol_scope){
+			SymbolProc& member_stmt = this->context.symbol_proc_manager.getSymbolProc(member_stmt_id);
+
+			member_stmt.sema_scope_id = this->context.sema_buffer.getScopeManager().copyScope(
+				*this->symbol_proc.sema_scope_id
+			);
+		}
+
+
 		this->propagate_finished_decl();
 
 		return Result::SUCCESS;
@@ -6869,6 +6883,9 @@ namespace pcit::panther{
 			}();
 
 			this->push_scope_level(nullptr, builtin_interface_id);
+
+		}else{
+			this->push_scope_level();
 		}
 
 
