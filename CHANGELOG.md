@@ -1,6 +1,14 @@
 # Change Log
 
 <!---------------------------------->
+<a name="v0.0.456.7"></a>
+## v0.0.456.7
+
+### Panther
+- Fixed type of interface impl member accessor when done through an interface pointer map
+
+
+<!---------------------------------->
 <a name="v0.0.456.6"></a>
 ## v0.0.456.6
 

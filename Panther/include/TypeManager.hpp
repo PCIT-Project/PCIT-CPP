@@ -1266,7 +1266,7 @@ namespace pcit::panther{
 			[[nodiscard]] auto operator==(const InterfaceMap&) const -> bool = default;
 		};
 
-		struct InterfacePtrMap{ // such as: `impl*mut(T:Interface)` or `impl*mut(*:Interface)`
+		struct InterfacePtrMap{ // such as: `impl*mut(T:Interface)` or `impl*mut(impl(*mut:Interface):Interface)`
 			using ID = InterfacePtrMapID;
 			
 			TypeInfoID targetTypeID;

@@ -420,7 +420,7 @@ namespace pcit::panther{
 
 
 
-			template<bool IS_COMPTIME>
+			template<bool IS_COMPTIME, InterfaceMapKind INTERFACE_MAP_KIND>
 			[[nodiscard]] auto interface_accessor_of_member(
 				const Instruction::Accessor<IS_COMPTIME>& instr,
 				const TermInfo& lhs,

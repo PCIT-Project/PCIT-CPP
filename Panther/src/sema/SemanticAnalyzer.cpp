@@ -28716,7 +28716,7 @@ namespace pcit::panther{
 					);
 
 					if(interface_member_name == rhs_ident_str){
-						return this->interface_accessor_of_member<IS_COMPTIME>(
+						return this->interface_accessor_of_member<IS_COMPTIME, INTERFACE_MAP_KIND>(
 							instr,
 							lhs,
 							target_interface_id,
@@ -28842,7 +28842,7 @@ namespace pcit::panther{
 					);
 
 					if(interface_member_name == rhs_ident_str){
-						return this->interface_accessor_of_member<IS_COMPTIME>(
+						return this->interface_accessor_of_member<IS_COMPTIME, INTERFACE_MAP_KIND>(
 							instr,
 							lhs,
 							target_interface_id,
@@ -28921,7 +28921,7 @@ namespace pcit::panther{
 	}
 
 
-	template<bool IS_COMPTIME>
+	template<bool IS_COMPTIME, SemanticAnalyzer::InterfaceMapKind INTERFACE_MAP_KIND>
 	auto SemanticAnalyzer::interface_accessor_of_member(
 		const Instruction::Accessor<IS_COMPTIME>& instr,
 		const TermInfo& lhs,
@@ -28948,13 +28948,37 @@ namespace pcit::panther{
 			}();
 
 			if(is_polymorphic){
-				const TypeInfo::ID output_type_id = this->context.getTypeManager().getOrCreateTypeInfo(
-					TypeInfo(
-						this->context.getTypeManager().getOrCreatePolyInterfaceRef(
-							BaseType::PolyInterfaceRef{member.interfaceID, is_mut}
-						)
-					)
-				);
+				const TypeInfo::ID output_type_id = [&]() -> TypeInfo::ID {
+					if constexpr(INTERFACE_MAP_KIND == InterfaceMapKind::POLY){
+						return this->context.getTypeManager().getOrCreateTypeInfo(
+							TypeInfo(
+								this->context.getTypeManager().getOrCreatePolyInterfaceRef(
+									BaseType::PolyInterfaceRef{member.interfaceID, is_mut}
+								)
+							)
+						);
+						
+					}else{
+						return this->context.getTypeManager().getOrCreateTypeInfo(
+							TypeInfo(
+								this->context.getTypeManager().getOrCreateInterfacePtrMap(
+									BaseType::InterfacePtrMap{
+										this->context.getTypeManager().getOrCreateTypeInfo(
+											TypeInfo(
+												this->context.getTypeManager().getOrCreatePolyInterfaceRef(
+													BaseType::PolyInterfaceRef{member.interfaceID, is_mut}
+												)
+											)
+										),
+										member.interfaceID,
+										is_mut,
+										is_polymorphic
+									}
+								)
+							)
+						);
+					}
+				}();
 
 				this->return_term_info(instr.output,
 					output_value_category,
@@ -28971,13 +28995,29 @@ namespace pcit::panther{
 				return Result::SUCCESS;
 
 			}else{
-				const TypeInfo::ID output_type_id = this->context.getTypeManager().getOrCreateTypeInfo(
-					TypeInfo(
-						this->context.getTypeManager().getOrCreateInterfaceMap(
-							BaseType::InterfaceMap{*impl_instantiation_type_id, member.interfaceID}
-						)
-					)
-				);
+				const TypeInfo::ID output_type_id = [&]() -> TypeInfo::ID {
+					if constexpr(INTERFACE_MAP_KIND == InterfaceMapKind::MAP){
+						return this->context.getTypeManager().getOrCreateTypeInfo(
+							TypeInfo(
+								this->context.getTypeManager().getOrCreateInterfaceMap(
+									BaseType::InterfaceMap{*impl_instantiation_type_id, member.interfaceID}
+								)
+							)
+						);
+						
+					}else{
+						return this->context.getTypeManager().getOrCreateTypeInfo(
+							TypeInfo(
+								this->context.getTypeManager().getOrCreateInterfacePtrMap(
+									BaseType::InterfacePtrMap{
+										*impl_instantiation_type_id, member.interfaceID, is_mut, is_polymorphic
+									}
+								)
+							)
+						);
+					}
+				}();
+
 
 				this->return_term_info(instr.output,
 					output_value_category,
