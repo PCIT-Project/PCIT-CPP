@@ -918,6 +918,14 @@ namespace pcit::panther{
 				sema::Expr value
 			) -> void;
 
+
+			auto emitFatalNoBreakpooint(auto&&... args) -> void {
+				this->num_errors += 1;
+				if(this->encountered_fatal.exchange(true)){ return; }
+				this->emit_diagnostic_impl(Diagnostic(Diagnostic::Level::FATAL, std::forward<decltype(args)>(args)...));
+				this->clear_work_queue_if_needed();
+			}
+
 	
 		private:
 			const Config& _config;

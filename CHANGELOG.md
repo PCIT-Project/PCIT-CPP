@@ -1,6 +1,15 @@
 # Change Log
 
 <!---------------------------------->
+<a name="v0.0.456.6"></a>
+## v0.0.456.6
+
+### Panther
+- Fixed function resolution when a type legally implements an interface multiple times (at least one of the implementations is a member)
+- Fixed incorrectly emitting a fatal diagnostic when an interface impl with a member is passed by a `when`
+
+
+<!---------------------------------->
 <a name="v0.0.456.5"></a>
 ## v0.0.456.5
 

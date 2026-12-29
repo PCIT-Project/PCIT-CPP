@@ -675,19 +675,21 @@ namespace pcit::panther{
 				);
 
 				if(this->_config.numThreads.isMulti()){
-					infos.emplace_back("This may be caused by the multi-threading during semantic analysis. "
-								"Until a fix is made, try the single-threaded mode as it may be more stable.");
+					infos.emplace_back(
+						"This may be caused by the multi-threading during semantic analysis. "
+							"Until a fix is made, try the single-threaded mode as it may be more stable."
+					);
 				}
 
-				this->emitFatal("Stall detected while compiling", Diagnostic::Location::NONE, std::move(infos));
+				this->emitFatalNoBreakpooint(
+					"Stall detected while compiling", Diagnostic::Location::NONE, std::move(infos)
+				);
 
 				#if defined(PCIT_CONFIG_DEBUG)
 					evo::log::debug(
-						"For pretty print version of info in debugger, `context.symbol_proc_manager.debug_dump(0)`"
+						"For pretty print version of info in debugger, "
+							"`context.symbol_proc_manager.debug_dump({VERBOSITY-LEVEL [0,2]})`"
 					);
-
-					// this->symbol_proc_manager.debug_dump(false);
-					this->symbol_proc_manager.debug_dump(0);
 
 					evo::breakpoint(); // not temporary debugging
 				#endif

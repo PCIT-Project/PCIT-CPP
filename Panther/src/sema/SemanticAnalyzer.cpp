@@ -1511,7 +1511,13 @@ namespace pcit::panther{
 				const auto lock = std::scoped_lock(passed_symbol.waiting_for_lock);
 				passed_symbol.setStatusPassedOnByWhen();
 			}
-			this->context.symbol_proc_manager.symbol_proc_done();
+
+			if(
+				passed_symbol.ast_node.kind() != AST::Kind::INTERFACE_IMPL
+				|| passed_symbol.parent->ast_node.kind() != AST::Kind::INTERFACE_IMPL
+			){ // check if not interface impl method
+				this->context.symbol_proc_manager.symbol_proc_done();
+			}
 
 			{
 				const auto lock = std::scoped_lock(passed_symbol.decl_waited_on_lock, passed_symbol.def_waited_on_lock);
@@ -7113,7 +7119,24 @@ namespace pcit::panther{
 			}
 
 
-			const bool should_comptime_lower = [&]() -> bool {
+			// const bool should_comptime_lower = [&]() -> bool {
+			// 	if(info.target_interface.methodsAndMembers.size() == 1){
+			// 		if(info.target_interface.methodsAndMembers[0].is<sema::TemplatedFunc::ID>()){ return false; }
+			// 		if(info.target_interface.methodsAndMembers[0].is<sema::Func::ID>() == false){ return true; }
+
+			// 		const sema::Func& func = this->context.getSemaBuffer().getFunc(
+			// 			info.target_interface.methodsAndMembers[0].as<sema::Func::ID>()
+			// 		);
+			// 		const BaseType::Function& func_type = this->context.getTypeManager().getFunction(func.typeID);
+
+			// 		return func_type.attributes.isComptime;
+
+			// 	}else{
+			// 		return true;
+			// 	}
+			// }();
+
+			const bool should_prepare_runtime_lower = [&]() -> bool {
 				if(info.target_interface.methodsAndMembers.size() == 1){
 					if(info.target_interface.methodsAndMembers[0].is<sema::TemplatedFunc::ID>()){ return false; }
 					if(info.target_interface.methodsAndMembers[0].is<sema::Func::ID>() == false){ return true; }
@@ -7123,24 +7146,49 @@ namespace pcit::panther{
 					);
 					const BaseType::Function& func_type = this->context.getTypeManager().getFunction(func.typeID);
 
-					return func_type.attributes.isComptime;
+					return func_type.attributes.isRuntime;
 
 				}else{
 					return true;
 				}
 			}();
 
-			if(should_comptime_lower){
-				const BaseType::Interface::Impl& interface_impl = [&]() -> const BaseType::Interface::Impl& {
-					const auto lock = std::scoped_lock(info.target_interface.implsLock);
-					return info.target_interface.impls.at(*current_type_id);
-				}();
 
+			auto interface_impl_parents = evo::SmallVector<BaseType::Interface::ID>();
+
+			const SymbolProc* target_symbol_proc = this->symbol_proc.parent;
+			while(target_symbol_proc != nullptr){
+				if(target_symbol_proc->extra_info.is<SymbolProc::InterfaceImplInfo>() == false){ break; }
+
+				interface_impl_parents.emplace_back(
+					target_symbol_proc->extra_info.as<SymbolProc::InterfaceImplInfo>().target_interface_id
+				);
+
+				target_symbol_proc = target_symbol_proc->parent;
+			}
+
+			std::ranges::reverse(interface_impl_parents);
+
+
+			auto sema_to_pir = SemaToPIR(this->context, this->context.pir_module, this->context.sema_to_pir_data);
+
+			// if(should_comptime_lower){
 				auto pir_timer = this->set_scope_pir_timer();
 
-				auto sema_to_pir = SemaToPIR(this->context, this->context.pir_module, this->context.sema_to_pir_data);
 				sema_to_pir.lowerInterfaceVTableComptime(
-					info.target_interface_id, *current_type_id, interface_impl.methodsAndMembers
+					info.target_interface_id,
+					evo::copy(interface_impl_parents),
+					*current_type_id,
+					info.interface_impl.as<BaseType::Interface::Impl*>()->methodsAndMembers
+				);
+			// }
+
+			if(should_prepare_runtime_lower){
+				this->context.sema_to_pir_data.addRuntimeInterfaceImpl(
+					info.target_interface_id,
+					std::move(interface_impl_parents),
+					*current_type_id,
+					info.interface_impl.as<BaseType::Interface::Impl*>()->methodsAndMembers
 				);
 			}
 		}
@@ -41431,7 +41479,11 @@ namespace pcit::panther{
 			}
 		}();
 
-		{
+		
+		if(
+			this->symbol_proc.parent == nullptr
+			|| this->symbol_proc.parent->getASTNode().kind() != AST::Kind::INTERFACE_IMPL
+		){
 			const auto lock = std::scoped_lock(info.target_interface.implsLock);
 
 			const auto find_existing_impl = info.target_interface.impls.find(target_type_id);

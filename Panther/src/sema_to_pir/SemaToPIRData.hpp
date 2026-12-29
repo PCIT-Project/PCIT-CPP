@@ -26,6 +26,7 @@ namespace pcit::panther{
 	struct SemaToPIRDataVTableID{
 		BaseType::Interface::ID interface_id;
 		TypeInfo::ID impl_id;
+		evo::SmallVector<BaseType::Interface::ID> parent_interface_ids{};
 
 		[[nodiscard]] auto operator==(const SemaToPIRDataVTableID&) const -> bool = default;
 	};
@@ -40,9 +41,15 @@ namespace std{
 	template<>
 	struct hash<pcit::panther::SemaToPIRDataVTableID>{
 		auto operator()(const pcit::panther::SemaToPIRDataVTableID& key) const noexcept -> size_t {
-			return evo::hashCombine(
+			size_t hash = evo::hashCombine(
 				std::hash<uint32_t>{}(key.interface_id.get()), std::hash<pcit::panther::TypeInfo::ID>{}(key.impl_id)
 			);
+
+			for(const pcit::panther::BaseType::Interface::ID parent_interface_id : key.parent_interface_ids){
+				hash = evo::hashCombine(hash, std::hash<uint32_t>{}(parent_interface_id.get()));
+			}
+
+			return hash;
 		};
 	};
 
@@ -123,6 +130,13 @@ namespace pcit::panther{
 				evo::SmallVector<std::optional<pir::Type>> error_return_types;
 			};
 
+			struct RuntimeInterfaceImplInfo{
+				BaseType::Interface::ID interface_id;
+				evo::SmallVector<BaseType::Interface::ID> parent_interface_ids;
+				TypeInfo::ID type_id;
+				evo::ArrayProxy<BaseType::Interface::Impl::MethodOrMember> funcs;
+			};
+
 			struct PIRType{
 				pir::Type pir_type;
 				std::optional<pir::meta::StructType::ID> meta_type_id;
@@ -135,6 +149,29 @@ namespace pcit::panther{
 			[[nodiscard]] auto getConfig() const -> const Config& { return this->config; }
 
 			[[nodiscard]] auto getInterfacePtrType(pir::Module& module) -> const PIRType&;
+
+
+			// only needed to add if polymorphic (has a vtable)
+			auto addRuntimeInterfaceImpl(
+				BaseType::Interface::ID interface_id,
+				evo::SmallVector<BaseType::Interface::ID>&& parent_interface_ids,
+				TypeInfo::ID type_id,
+				evo::ArrayProxy<BaseType::Interface::Impl::MethodOrMember> funcs
+			) -> void {
+				const auto lock = std::scoped_lock(this->runtime_interface_impls_lock);
+				this->runtime_interface_impls.emplace_back(
+					interface_id, std::move(parent_interface_ids), type_id, funcs
+				);
+			}
+
+			[[nodiscard]] auto getRuntimeInterfaceImpls() const 
+			-> evo::IterRange<evo::StepVector<RuntimeInterfaceImplInfo>::const_iterator> {
+				return evo::IterRange<evo::StepVector<RuntimeInterfaceImplInfo>::const_iterator>(
+					this->runtime_interface_impls.begin(), this->runtime_interface_impls.end()
+				);
+			}
+
+
 
 			[[nodiscard]] auto getArrayRefType(
 				pir::Module& module,
@@ -268,14 +305,14 @@ namespace pcit::panther{
 			}
 
 
-			auto create_vtable(VTableID vtable_id, pir::GlobalVar::ID pir_id) -> void {
+			auto create_vtable(VTableID&& vtable_id, pir::GlobalVar::ID pir_id) -> void {
 				const auto lock = std::scoped_lock(this->vtables_lock);
-				const auto emplace_result = this->vtables.emplace(vtable_id, pir_id);
+				const auto emplace_result = this->vtables.emplace(evo::copy(vtable_id), pir_id);
 				evo::debugAssert(emplace_result.second, "This vtable id was already added to PIR lower");
-				this->reverse_vtables.emplace(pir_id, vtable_id);
+				this->reverse_vtables.emplace(pir_id, std::move(vtable_id));
 			}
 
-			[[nodiscard]] auto get_vtable(VTableID vtable_id) -> pir::GlobalVar::ID {
+			[[nodiscard]] auto get_vtable(const VTableID& vtable_id) -> pir::GlobalVar::ID {
 				const auto lock = std::scoped_lock(this->vtables_lock);
 				evo::debugAssert(this->vtables.contains(vtable_id), "Doesn't have this vtable");
 				return this->vtables.at(vtable_id);
@@ -283,14 +320,16 @@ namespace pcit::panther{
 
 
 
-			auto create_single_method_vtable(VTableID single_method_vtable_id, pir::Function::ID pir_id) -> void {
+			auto create_single_method_vtable(VTableID&& single_method_vtable_id, pir::Function::ID pir_id) -> void {
 				const auto lock = std::scoped_lock(this->single_method_vtables_lock);
-				const auto emplace_result = this->single_method_vtables.emplace(single_method_vtable_id, pir_id);
+				const auto emplace_result = this->single_method_vtables.emplace(
+					evo::copy(single_method_vtable_id), pir_id
+				);
 				evo::debugAssert(emplace_result.second, "This single_method_vtable id was already added to PIR lower");
-				this->reverse_single_method_vtables.emplace(pir_id, single_method_vtable_id);
+				this->reverse_single_method_vtables.emplace(pir_id, std::move(single_method_vtable_id));
 			}
 
-			[[nodiscard]] auto get_single_method_vtable(VTableID single_method_vtable_id) -> pir::Function::ID {
+			[[nodiscard]] auto get_single_method_vtable(const VTableID& single_method_vtable_id) -> pir::Function::ID {
 				const auto lock = std::scoped_lock(this->single_method_vtables_lock);
 				evo::debugAssert(
 					this->single_method_vtables.contains(single_method_vtable_id),
@@ -490,7 +529,11 @@ namespace pcit::panther{
 
 
 			std::optional<PIRType> interface_ptr_type = std::nullopt;
-			mutable evo::SpinLock interface_ptr_type_lock{};	
+			mutable evo::SpinLock interface_ptr_type_lock{};
+
+			evo::StepVector<RuntimeInterfaceImplInfo> runtime_interface_impls{};
+			mutable evo::SpinLock runtime_interface_impls_lock{};
+
 
 			core::MapAlloc<BaseType::ArrayRef::ID, PIRType> array_ref_type_infos{};
 
