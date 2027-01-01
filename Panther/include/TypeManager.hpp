@@ -1115,19 +1115,12 @@ namespace pcit::panther{
 
 
 			struct Impl{ // Created via TypeManager::createInterfaceImpl
-				struct InterfaceMember{
-					ID interfaceID;
-					TypeInfoID implTypeID;
-					const Interface::Impl& impl;
-				};
-
-				using MethodOrMember = evo::Variant<sema::FuncID, sema::TemplatedFuncID, InterfaceMember>;
-
+				using Method = evo::Variant<sema::FuncID, sema::TemplatedFuncID>;
 
 				const AST::InterfaceImpl& astInterfaceImpl;
 				std::optional<SymbolProcID> symbolProc = std::nullopt; // only nullptr if def is in interface
 
-				evo::SmallVector<MethodOrMember> methodsAndMembers{}; // may only access if symbolProc is nullopt or def completed
+				evo::SmallVector<Method> methods{}; // may only access if symbolProc is nullopt or def completed
 			};
 
 			struct DeducerImpl{

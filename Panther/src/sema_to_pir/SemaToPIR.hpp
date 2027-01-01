@@ -98,16 +98,14 @@ namespace pcit::panther{
 
 			auto lowerInterfaceVTableComptime(
 				BaseType::Interface::ID interface_id,
-				evo::SmallVector<BaseType::Interface::ID>&& parent_interface_ids,
 				TypeInfo::ID type_id,
-				evo::ArrayProxy<BaseType::Interface::Impl::MethodOrMember> funcs
+				evo::ArrayProxy<BaseType::Interface::Impl::Method> funcs
 			) -> void;
 
 			auto lowerInterfaceVTableDef(
 				BaseType::Interface::ID interface_id,
-				evo::SmallVector<BaseType::Interface::ID>&& parent_interface_ids,
 				TypeInfo::ID type_id,
-				evo::ArrayProxy<BaseType::Interface::Impl::MethodOrMember> funcs
+				evo::ArrayProxy<BaseType::Interface::Impl::Method> funcs
 			) -> void;
 			
 

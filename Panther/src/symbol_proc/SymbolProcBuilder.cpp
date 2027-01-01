@@ -1868,9 +1868,7 @@ namespace pcit::panther{
 
 
 				this->add_instruction(
-					this->context.symbol_proc_manager.createInterfaceInDefImplMethod(
-						method_symbol_proc_id.value(), method.value.as<AST::Node>().kind() == AST::Kind::INTERFACE_IMPL
-					)
+					this->context.symbol_proc_manager.createInterfaceInDefImplMethod(method_symbol_proc_id.value())
 				);
 				
 			}else{

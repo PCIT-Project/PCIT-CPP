@@ -1065,13 +1065,6 @@ namespace pcit::panther{
 					methods.emplace_back(AST::ASTBuffer::getIdent(method_ident.value()), created_func_def_node);
 				} break;
 
-				case Token::Kind::KEYWORD_IMPL: {
-					const Result member_impl = this->parse_interface_impl<ALLOW_METHOD_IDENTS>();
-					if(member_impl.code() == Result::Code::ERROR){ return Result::Code::ERROR; }
-
-					methods.emplace_back(AST::ASTBuffer::getIdent(method_ident.value()), member_impl.value());
-				} break;
-
 				default: {
 					this->expected_but_got("method value in interface impl", this->reader.peek());
 					return Result::Code::ERROR;

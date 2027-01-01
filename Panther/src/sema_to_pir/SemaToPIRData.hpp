@@ -26,7 +26,6 @@ namespace pcit::panther{
 	struct SemaToPIRDataVTableID{
 		BaseType::Interface::ID interface_id;
 		TypeInfo::ID impl_id;
-		evo::SmallVector<BaseType::Interface::ID> parent_interface_ids{};
 
 		[[nodiscard]] auto operator==(const SemaToPIRDataVTableID&) const -> bool = default;
 	};
@@ -41,15 +40,9 @@ namespace std{
 	template<>
 	struct hash<pcit::panther::SemaToPIRDataVTableID>{
 		auto operator()(const pcit::panther::SemaToPIRDataVTableID& key) const noexcept -> size_t {
-			size_t hash = evo::hashCombine(
+			return evo::hashCombine(
 				std::hash<uint32_t>{}(key.interface_id.get()), std::hash<pcit::panther::TypeInfo::ID>{}(key.impl_id)
 			);
-
-			for(const pcit::panther::BaseType::Interface::ID parent_interface_id : key.parent_interface_ids){
-				hash = evo::hashCombine(hash, std::hash<uint32_t>{}(parent_interface_id.get()));
-			}
-
-			return hash;
 		};
 	};
 
@@ -130,13 +123,6 @@ namespace pcit::panther{
 				evo::SmallVector<std::optional<pir::Type>> error_return_types;
 			};
 
-			struct RuntimeInterfaceImplInfo{
-				BaseType::Interface::ID interface_id;
-				evo::SmallVector<BaseType::Interface::ID> parent_interface_ids;
-				TypeInfo::ID type_id;
-				evo::ArrayProxy<BaseType::Interface::Impl::MethodOrMember> funcs;
-			};
-
 			struct PIRType{
 				pir::Type pir_type;
 				std::optional<pir::meta::StructType::ID> meta_type_id;
@@ -149,27 +135,6 @@ namespace pcit::panther{
 			[[nodiscard]] auto getConfig() const -> const Config& { return this->config; }
 
 			[[nodiscard]] auto getInterfacePtrType(pir::Module& module) -> const PIRType&;
-
-
-			// only needed to add if polymorphic (has a vtable)
-			auto addRuntimeInterfaceImpl(
-				BaseType::Interface::ID interface_id,
-				evo::SmallVector<BaseType::Interface::ID>&& parent_interface_ids,
-				TypeInfo::ID type_id,
-				evo::ArrayProxy<BaseType::Interface::Impl::MethodOrMember> funcs
-			) -> void {
-				const auto lock = std::scoped_lock(this->runtime_interface_impls_lock);
-				this->runtime_interface_impls.emplace_back(
-					interface_id, std::move(parent_interface_ids), type_id, funcs
-				);
-			}
-
-			[[nodiscard]] auto getRuntimeInterfaceImpls() const 
-			-> evo::IterRange<evo::StepVector<RuntimeInterfaceImplInfo>::const_iterator> {
-				return evo::IterRange<evo::StepVector<RuntimeInterfaceImplInfo>::const_iterator>(
-					this->runtime_interface_impls.begin(), this->runtime_interface_impls.end()
-				);
-			}
 
 
 
@@ -530,9 +495,6 @@ namespace pcit::panther{
 
 			std::optional<PIRType> interface_ptr_type = std::nullopt;
 			mutable evo::SpinLock interface_ptr_type_lock{};
-
-			evo::StepVector<RuntimeInterfaceImplInfo> runtime_interface_impls{};
-			mutable evo::SpinLock runtime_interface_impls_lock{};
 
 
 			core::MapAlloc<BaseType::ArrayRef::ID, PIRType> array_ref_type_infos{};

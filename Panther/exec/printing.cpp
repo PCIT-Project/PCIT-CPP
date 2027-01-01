@@ -1178,14 +1178,9 @@ namespace pthr{
 									this->indenter.push();
 									this->printer.println();
 
-									const panther::AST::Node method_value = method.value.as<panther::AST::Node>();
-
-									if(method_value.kind() == panther::AST::Kind::FUNC_DEF){
-										this->print_func_def(this->ast_buffer.getFuncDef(method_value));
-									}else{
-										this->print_interface_impl(this->ast_buffer.getInterfaceImpl(method_value));
-									}
-
+									this->print_func_def(
+										this->ast_buffer.getFuncDef(method.value.as<panther::AST::Node>())
+									);
 									this->indenter.pop();
 								}
 

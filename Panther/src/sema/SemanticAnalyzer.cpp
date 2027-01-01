@@ -4162,7 +4162,7 @@ namespace pcit::panther{
 			this->symbol_proc.parent != nullptr
 			&& this->symbol_proc.parent->extra_info.is<SymbolProc::InterfaceImplInfo>()
 		){
-			this->symbol_proc.parent->extra_info.as<SymbolProc::InterfaceImplInfo>().targets.emplace_back(
+			this->symbol_proc.parent->extra_info.as<SymbolProc::InterfaceImplInfo>().methods.emplace_back(
 				TermInfo(
 					TermInfo::ValueCategory::FUNCTION, TermInfo::FuncOverloadList{created_func_id}
 				)
@@ -6413,7 +6413,7 @@ namespace pcit::panther{
 			this->symbol_proc.parent != nullptr
 			&& this->symbol_proc.parent->extra_info.is<SymbolProc::InterfaceImplInfo>()
 		){
-			this->symbol_proc.parent->extra_info.as<SymbolProc::InterfaceImplInfo>().targets.emplace_back(
+			this->symbol_proc.parent->extra_info.as<SymbolProc::InterfaceImplInfo>().methods.emplace_back(
 				TermInfo(
 					TermInfo::ValueCategory::FUNCTION, TermInfo::FuncOverloadList{templated_func_id}
 				)
@@ -7023,7 +7023,7 @@ namespace pcit::panther{
 		}
 
 
-		info.targets.emplace_back(std::move(*expr_ident));
+		info.methods.emplace_back(std::move(*expr_ident));
 
 		return Result::SUCCESS;
 	}
@@ -7045,20 +7045,14 @@ namespace pcit::panther{
 
 			this->context.symbol_proc_manager.num_procs_not_done += 1;
 
-			const SymbolProc::WaitOnResult wait_on_result = [&]() -> SymbolProc::WaitOnResult {
-				if(instr.isInterfaceImpl == false){
-					{
-						const auto lock = std::scoped_lock(sub_symbol_proc.waiting_for_lock);
-						sub_symbol_proc.setStatusInQueue();
-						this->context.add_task_to_work_manager(instr.symbol_proc_id);
-					}
+			{
+				const auto lock = std::scoped_lock(sub_symbol_proc.waiting_for_lock);
+				sub_symbol_proc.setStatusInQueue();
+				this->context.add_task_to_work_manager(instr.symbol_proc_id);
+			}
 
-					return sub_symbol_proc.waitOnDeclIfNeeded(this->symbol_proc.getID(), this->context);
-
-				}else{
-					return sub_symbol_proc.waitOnDefIfNeeded(this->symbol_proc.getID(), this->context);
-				}
-			}();
+			const SymbolProc::WaitOnResult wait_on_result = 
+				sub_symbol_proc.waitOnDeclIfNeeded(this->symbol_proc.getID(), this->context);
 
 			switch(wait_on_result){
 				case SymbolProc::WaitOnResult::NOT_NEEDED:             return Result::SUCCESS;
@@ -7119,6 +7113,58 @@ namespace pcit::panther{
 			}
 
 
+			bool any_waiting = false;
+			for(const BaseType::Interface::MethodOrMember& method_or_member : info.target_interface.methodsAndMembers){
+				if(method_or_member.is<BaseType::Interface::InterfaceMember>() == false){ continue; }
+
+				const BaseType::Interface& member_interface = this->context.getTypeManager().getInterface(
+					method_or_member.as<BaseType::Interface::InterfaceMember>().interfaceID
+				);
+
+				const BaseType::Interface::Impl& interface_impl = [&]() -> const BaseType::Interface::Impl& {
+					const auto lock = std::scoped_lock(member_interface.implsLock);
+					return member_interface.impls.at(*current_type_id);
+				}();
+
+				if(interface_impl.symbolProc.has_value() == false){ continue; }
+
+				SymbolProc& interface_impl_symbol_proc =
+					this->context.symbol_proc_manager.getSymbolProc(*interface_impl.symbolProc);
+
+				const SymbolProc::WaitOnResult wait_on_result = 
+					interface_impl_symbol_proc.waitOnPIRDefIfNeeded(this->symbol_proc.getID(), this->context);
+
+				switch(wait_on_result){
+					case SymbolProc::WaitOnResult::NOT_NEEDED: {
+						// do nothing
+					} break;
+
+					case SymbolProc::WaitOnResult::WAITING_UNSUSPEND:  {
+						this->context.symbol_proc_manager.symbol_proc_unsuspended();
+						this->context.add_task_to_work_manager(*interface_impl.symbolProc);
+						[[fallthrough]];
+					}
+
+					case SymbolProc::WaitOnResult::WAITING: {
+						any_waiting = true;
+					} break;
+
+					case SymbolProc::WaitOnResult::WAS_ERRORED: {
+						return Result::ERROR;
+					} break;
+
+					case SymbolProc::WaitOnResult::WAS_PASSED_ON_BY_WHEN:  evo::debugFatalBreak("Should be impossible");
+					case SymbolProc::WaitOnResult::CIRCULAR_DEP_DETECTED:  evo::debugFatalBreak("Should be impossible");
+					case SymbolProc::WaitOnResult::IS_TEMPLATE_SUB_SYMBOL: evo::debugFatalBreak("Should be impossible");
+				}
+			}
+
+			if(any_waiting && this->symbol_proc.shouldContinueRunning() == false){
+				return Result::NEED_TO_WAIT;
+			}
+
+
+
 			// const bool should_comptime_lower = [&]() -> bool {
 			// 	if(info.target_interface.methodsAndMembers.size() == 1){
 			// 		if(info.target_interface.methodsAndMembers[0].is<sema::TemplatedFunc::ID>()){ return false; }
@@ -7136,61 +7182,19 @@ namespace pcit::panther{
 			// 	}
 			// }();
 
-			const bool should_prepare_runtime_lower = [&]() -> bool {
-				if(info.target_interface.methodsAndMembers.size() == 1){
-					if(info.target_interface.methodsAndMembers[0].is<sema::TemplatedFunc::ID>()){ return false; }
-					if(info.target_interface.methodsAndMembers[0].is<sema::Func::ID>() == false){ return true; }
-
-					const sema::Func& func = this->context.getSemaBuffer().getFunc(
-						info.target_interface.methodsAndMembers[0].as<sema::Func::ID>()
-					);
-					const BaseType::Function& func_type = this->context.getTypeManager().getFunction(func.typeID);
-
-					return func_type.attributes.isRuntime;
-
-				}else{
-					return true;
-				}
-			}();
-
-
-			auto interface_impl_parents = evo::SmallVector<BaseType::Interface::ID>();
-
-			const SymbolProc* target_symbol_proc = this->symbol_proc.parent;
-			while(target_symbol_proc != nullptr){
-				if(target_symbol_proc->extra_info.is<SymbolProc::InterfaceImplInfo>() == false){ break; }
-
-				interface_impl_parents.emplace_back(
-					target_symbol_proc->extra_info.as<SymbolProc::InterfaceImplInfo>().target_interface_id
-				);
-
-				target_symbol_proc = target_symbol_proc->parent;
-			}
-
-			std::ranges::reverse(interface_impl_parents);
-
 
 			auto sema_to_pir = SemaToPIR(this->context, this->context.pir_module, this->context.sema_to_pir_data);
 
+			// TODO(FUTURE): put back comptime lower
 			// if(should_comptime_lower){
 				auto pir_timer = this->set_scope_pir_timer();
 
 				sema_to_pir.lowerInterfaceVTableComptime(
 					info.target_interface_id,
-					evo::copy(interface_impl_parents),
 					*current_type_id,
-					info.interface_impl.as<BaseType::Interface::Impl*>()->methodsAndMembers
+					info.interface_impl.as<BaseType::Interface::Impl*>()->methods
 				);
 			// }
-
-			if(should_prepare_runtime_lower){
-				this->context.sema_to_pir_data.addRuntimeInterfaceImpl(
-					info.target_interface_id,
-					std::move(interface_impl_parents),
-					*current_type_id,
-					info.interface_impl.as<BaseType::Interface::Impl*>()->methodsAndMembers
-				);
-			}
 		}
 
 		this->propagate_finished_pir_def();
@@ -9345,7 +9349,7 @@ namespace pcit::panther{
 
 			const TypeInfo::ID created_iterator_type_id = [&]() -> TypeInfo::ID {
 				const sema::Func& create_iterator_func = this->context.getSemaBuffer().getFunc(
-					iterable_impl.methodsAndMembers[create_iterator_func_index].as<sema::Func::ID>()
+					iterable_impl.methods[create_iterator_func_index].as<sema::Func::ID>()
 				);
 
 				const BaseType::Function& create_iterator_func_type =
@@ -9380,7 +9384,7 @@ namespace pcit::panther{
 			// check param type
 
 			const sema::Func& get_func =
-				this->context.getSemaBuffer().getFunc(iterator_impl.methodsAndMembers[1].as<sema::Func::ID>());
+				this->context.getSemaBuffer().getFunc(iterator_impl.methods[1].as<sema::Func::ID>());
 			const BaseType::Function& get_func_type =
 				this->context.getTypeManager().getFunction(get_func.typeID);
 			const TypeInfo::ID get_func_ret_type = get_func_type.returnTypes[0].asTypeID();
@@ -9463,16 +9467,16 @@ namespace pcit::panther{
 			if(in_comptime_func){
 
 				func_info.dependent_funcs.emplace(
-					iterable_impl.methodsAndMembers[create_iterator_func_index].as<sema::Func::ID>()
+					iterable_impl.methods[create_iterator_func_index].as<sema::Func::ID>()
 				);
-				func_info.dependent_funcs.emplace(iterator_impl.methodsAndMembers[0].as<sema::Func::ID>());
-				func_info.dependent_funcs.emplace(iterator_impl.methodsAndMembers[1].as<sema::Func::ID>());
-				func_info.dependent_funcs.emplace(iterator_impl.methodsAndMembers[2].as<sema::Func::ID>());
+				func_info.dependent_funcs.emplace(iterator_impl.methods[0].as<sema::Func::ID>());
+				func_info.dependent_funcs.emplace(iterator_impl.methods[1].as<sema::Func::ID>());
+				func_info.dependent_funcs.emplace(iterator_impl.methods[2].as<sema::Func::ID>());
 			}
 
 			iterables.emplace_back(
 				iterable.getExpr(),
-				iterable_impl.methodsAndMembers[create_iterator_func_index].as<sema::Func::ID>(),
+				iterable_impl.methods[create_iterator_func_index].as<sema::Func::ID>(),
 				iterator_impl
 			);
 		}
@@ -28807,6 +28811,7 @@ namespace pcit::panther{
 
 
 			auto func_overload_list = TermInfo::FuncOverloadList();
+			size_t method_i = 0;
 			for(
 				size_t i = 0;
 				const BaseType::Interface::MethodOrMember& method_or_member : target_interface.methodsAndMembers
@@ -28817,8 +28822,10 @@ namespace pcit::panther{
 					const std::string_view method_name = method.getName(this->context.getSourceManager());
 
 					if(method_name == rhs_ident_str){
-						func_overload_list.emplace_back(interface_impl.methodsAndMembers[i].as<sema::Func::ID>());
+						func_overload_list.emplace_back(interface_impl.methods[method_i].as<sema::Func::ID>());
 					}
+
+					method_i += 1;
 					
 				}else if(method_or_member.is<sema::TemplatedFunc::ID>()){
 					const sema::TemplatedFunc& method = this->context.getSemaBuffer().getTemplatedFunc(
@@ -28827,10 +28834,10 @@ namespace pcit::panther{
 					const std::string_view method_name = method.symbolProc.ident;
 
 					if(method_name == rhs_ident_str){
-						func_overload_list.emplace_back(
-							interface_impl.methodsAndMembers[i].as<sema::TemplatedFunc::ID>()
-						);
+						func_overload_list.emplace_back(interface_impl.methods[method_i].as<sema::TemplatedFunc::ID>());
 					}
+
+					method_i += 1;
 
 				}else{
 					const BaseType::Interface::InterfaceMember& interface_member = 
@@ -34328,6 +34335,9 @@ namespace pcit::panther{
 		bool any_ready = false;
 		for(auto& pair : *found_range){
 			const SymbolProc::ID& found_symbol_proc_id = pair.second;
+
+			if(found_symbol_proc_id == this->symbol_proc.getID() && ident_str == "impl"){ continue; } // prevent circular dependency when checking for interface impl members
+
 			SymbolProc& found_symbol_proc = this->context.symbol_proc_manager.getSymbolProc(found_symbol_proc_id);
 
 			const SymbolProc::WaitOnResult wait_on_result = [&](){
@@ -35512,13 +35522,8 @@ namespace pcit::panther{
 			this->context.getTypeManager().getFunction(target_method.typeID);
 
 
-		if(info.targets[method_init_i].is<TermInfo>() == false){
-			this->emit_error("Expected method, got interface impl", method_init.method);
-			return evo::Unexpected(Result::ERROR);
-		}
-
 		const TermInfo::FuncOverloadList& func_overload_list =
-			info.targets[method_init_i].as<TermInfo>().type_id.as<TermInfo::FuncOverloadList>();
+			info.methods[method_init_i].type_id.as<TermInfo::FuncOverloadList>();
 		for(size_t overload_i = 0; const Overload& overload : func_overload_list){
 			EVO_DEFER([&](){ overload_i += 1; });
 
@@ -35807,13 +35812,8 @@ namespace pcit::panther{
 			target_method_source.getASTBuffer().getFuncDef(target_method.symbolProc.getASTNode());
 
 
-		if(info.targets[method_init_i].is<TermInfo>() == false){
-			this->emit_error("Expected method, got interface impl", method_init.method);
-			return evo::Unexpected(Result::ERROR);
-		}
-
 		const TermInfo::FuncOverloadList& func_overload_list =
-			info.targets[method_init_i].as<TermInfo>().type_id.as<TermInfo::FuncOverloadList>();
+			info.methods[method_init_i].type_id.as<TermInfo::FuncOverloadList>();
 
 
 		auto sig_check_fail_reasons = evo::SmallVector<SigCheckFailReason>();
@@ -36520,16 +36520,13 @@ namespace pcit::panther{
 
 
 					size_t method_in_interface_index = 0;
-					for(
-						const BaseType::Interface::Impl::MethodOrMember& method_or_member
-						: target_impl.methodsAndMembers
-					){
-						if(method_or_member.is<sema::TemplatedFunc::ID>() == false){
+					for(const BaseType::Interface::Impl::Method& method : target_impl.methods){
+						if(method.is<sema::TemplatedFunc::ID>() == false){
 							method_in_interface_index += 1;
 							continue;
 						}
 
-						if(method_or_member.as<sema::TemplatedFunc::ID>() == selected_templated_func_id){
+						if(method.as<sema::TemplatedFunc::ID>() == selected_templated_func_id){
 							break;
 						}
 
@@ -36537,7 +36534,7 @@ namespace pcit::panther{
 					}
 
 					evo::debugAssert(
-						method_in_interface_index < target_impl.methodsAndMembers.size(),
+						method_in_interface_index < target_impl.methods.size(),
 						"Didn't find interface impl method decl"
 					);
 
@@ -41226,8 +41223,6 @@ namespace pcit::panther{
 
 		BaseType::Interface::Impl& interface_impl = *info.interface_impl.as<BaseType::Interface::Impl*>();
 
-		interface_impl.methodsAndMembers.reserve(info.target_interface.methodsAndMembers.size());
-
 		const auto interface_has_member = [&](std::string_view ident) -> bool {
 			for(const BaseType::Interface::MethodOrMember& method_or_member : info.target_interface.methodsAndMembers){
 				if(method_or_member.is<sema::Func::ID>()){
@@ -41244,12 +41239,7 @@ namespace pcit::panther{
 					if(target_method_name == ident){ return true; }
 
 				}else{
-					const std::string_view target_member_name = info.target_interface.getInterfaceMemberName(
-						method_or_member.as<BaseType::Interface::InterfaceMember>(),
-						this->context.getSourceManager()
-					);
-
-					if(target_member_name == ident){ return true; }
+					evo::debugFatalBreak("Interface impl members should have been checked separately");
 				}
 			}
 
@@ -41310,14 +41300,63 @@ namespace pcit::panther{
 
 
 				if(method_init_i >= instr.interface_impl.methods.size()){
+					if(method_or_member.is<BaseType::Interface::InterfaceMember>()){
+						const BaseType::Interface::InterfaceMember& interface_member =
+							method_or_member.as<BaseType::Interface::InterfaceMember>();
+
+						const TypeInfo::ID target_type_id = [&](){
+							if(info.type_info.is<SymbolProc::InterfaceImplInfo::ParentTypeInfo>()){
+								return this->context.type_manager.getOrCreateTypeInfo(
+									TypeInfo(
+										BaseType::ID(
+											this->scope.getCurrentEncapsulatingSymbol().as<BaseType::Struct::ID>()
+										)
+									)
+								);
+								
+							}else{
+								return info.type_info.as<TypeInfo::ID>();
+							}
+						}();
+
+						const evo::Expected<bool, Result> implements_result = this->type_implements_interface(
+							this->context.getTypeManager().getInterface(interface_member.interfaceID),
+							target_type_id,
+							this->get_location(instr.interface_impl)
+						);
+
+						if(implements_result.has_value() == false){ return implements_result.error(); }
+
+						if(*implements_result == false){
+							auto infos = evo::SmallVector<Diagnostic::Info>();
+							this->diagnostic_print_type_info(
+								this->context.getTypeManager().getOrCreateTypeInfo(
+									TypeInfo(BaseType::ID(interface_member.interfaceID))
+								),
+								infos,
+								"Member interface type: "
+							);
+
+							this->emit_error(
+								std::format(
+									"Target type of interface impl doesn't implement required interface member \"{}\"",
+									target_name
+								),
+								instr.interface_impl,
+								std::move(infos)
+							);
+							return Result::ERROR;
+						}
+
+						continue;
+					}
+
 					if(has_default){
 						if(method_or_member.is<sema::Func::ID>()){
-							interface_impl.methodsAndMembers.emplace_back(method_or_member.as<sema::Func::ID>());
+							interface_impl.methods.emplace_back(method_or_member.as<sema::Func::ID>());
 
 						}else if(method_or_member.is<sema::TemplatedFunc::ID>()){
-							interface_impl.methodsAndMembers.emplace_back(
-								method_or_member.as<sema::TemplatedFunc::ID>()
-							);
+							interface_impl.methods.emplace_back(method_or_member.as<sema::TemplatedFunc::ID>());
 
 						}else{
 							evo::debugFatalBreak("Assumed not possible");
@@ -41352,14 +41391,67 @@ namespace pcit::panther{
 						this->source.getTokenBuffer()[method_init.method].getString();
 
 					if(target_name != method_init_name){
+						if(method_or_member.is<BaseType::Interface::InterfaceMember>()){
+							if(method_or_member.is<BaseType::Interface::InterfaceMember>()){
+								const BaseType::Interface::InterfaceMember& interface_member =
+									method_or_member.as<BaseType::Interface::InterfaceMember>();
+
+								const TypeInfo::ID target_type_id = [&](){
+									if(info.type_info.is<SymbolProc::InterfaceImplInfo::ParentTypeInfo>()){
+										return this->context.type_manager.getOrCreateTypeInfo(
+											TypeInfo(
+												BaseType::ID(
+													this->scope.getCurrentEncapsulatingSymbol()
+														.as<BaseType::Struct::ID>()
+												)
+											)
+										);
+										
+									}else{
+										return info.type_info.as<TypeInfo::ID>();
+									}
+								}();
+
+								const evo::Expected<bool, Result> implements_result = this->type_implements_interface(
+									this->context.getTypeManager().getInterface(interface_member.interfaceID),
+									target_type_id,
+									this->get_location(instr.interface_impl)
+								);
+
+								if(implements_result.has_value() == false){ return implements_result.error(); }
+
+								if(*implements_result == false){
+									auto infos = evo::SmallVector<Diagnostic::Info>();
+									this->diagnostic_print_type_info(
+										this->context.getTypeManager().getOrCreateTypeInfo(
+											TypeInfo(BaseType::ID(interface_member.interfaceID))
+										),
+										infos,
+										"Member interface type: "
+									);
+
+									this->emit_error(
+										std::format(
+											"Target type of interface impl doesn't implement required interface member"
+												" \"{}\"",
+											target_name
+										),
+										instr.interface_impl,
+										std::move(infos)
+									);
+									return Result::ERROR;
+								}
+
+								continue;
+							}
+						}
+
 						if(has_default){
 							if(method_or_member.is<sema::Func::ID>()){
-								interface_impl.methodsAndMembers.emplace_back(method_or_member.as<sema::Func::ID>());
+								interface_impl.methods.emplace_back(method_or_member.as<sema::Func::ID>());
 
 							}else if(method_or_member.is<sema::TemplatedFunc::ID>()){
-								interface_impl.methodsAndMembers.emplace_back(
-									method_or_member.as<sema::TemplatedFunc::ID>()
-								);
+								interface_impl.methods.emplace_back(method_or_member.as<sema::TemplatedFunc::ID>());
 
 							}else{
 								evo::debugFatalBreak("Assumed not possible");
@@ -41405,18 +41497,20 @@ namespace pcit::panther{
 						if(selected_function.has_value() == false){ return selected_function.error(); }
 
 
-						const sema::ScopeLevel::Overload selected_overload = info
-							.targets[method_init_i]
-							.as<TermInfo>()
-							.type_id
-							.as<TermInfo::FuncOverloadList>()
-							[*selected_function];
+						const sema::ScopeLevel::Overload selected_overload =
+							info.methods[method_init_i].type_id.as<TermInfo::FuncOverloadList>()[*selected_function];
 
 						selected_overload.visit([&](const auto& func_id) -> void {
-							interface_impl.methodsAndMembers.emplace_back(func_id);
+							interface_impl.methods.emplace_back(func_id);
 						});
 
-					}else if(method_or_member.is<sema::TemplatedFunc::ID>()){
+						method_init_i += 1;
+
+					}else{
+						evo::debugAssert(
+							method_or_member.is<BaseType::Interface::InterfaceMember>() == false, "Should be impossible"
+						);
+
 						const evo::Expected<size_t, Result> selected_function =
 							this->select_matching_interface_impl_function(
 								info, method_or_member.as<sema::TemplatedFunc::ID>(), method_init_i, method_init
@@ -41425,66 +41519,16 @@ namespace pcit::panther{
 						if(selected_function.has_value() == false){ return selected_function.error(); }
 
 
-						const sema::ScopeLevel::Overload selected_overload = info
-							.targets[method_init_i]
-							.as<TermInfo>()
-							.type_id
-							.as<TermInfo::FuncOverloadList>()
-							[*selected_function];
+						const sema::ScopeLevel::Overload selected_overload =
+							info.methods[method_init_i].type_id.as<TermInfo::FuncOverloadList>()[*selected_function];
 
 						selected_overload.visit([&](const auto& func_id) -> void {
-							interface_impl.methodsAndMembers.emplace_back(func_id);
+							interface_impl.methods.emplace_back(func_id);
 						});
 
-					}else{
-						const BaseType::Interface::InterfaceMember& interface_member =
-							method_or_member.as<BaseType::Interface::InterfaceMember>();
+						method_init_i += 1;
 
-
-						if(info.targets[method_init_i].is<BaseType::Interface::Impl::InterfaceMember>() == false){
-							this->emit_error("Expected interface impl, got method instead", method_init.method);
-							return Result::ERROR;
-						}
-
-
-						const BaseType::Interface::Impl::InterfaceMember& target_member_impl = 
-							info.targets[method_init_i].as<BaseType::Interface::Impl::InterfaceMember>();
-
-						const SymbolProc& target_member_impl_symbol_proc =
-							this->context.symbol_proc_manager.getSymbolProc(*target_member_impl.impl.symbolProc);
-
-
-						BaseType::Interface::ID target_member_interface_id = target_member_impl_symbol_proc
-							.extra_info
-							.as<SymbolProc::InterfaceImplInfo>()
-							.target_interface_id;
-
-
-						if(target_member_interface_id != interface_member.interfaceID){
-							auto infos = evo::SmallVector<Diagnostic::Info>();
-							this->diagnostic_print_type_info(
-								this->context.getTypeManager().getOrCreateTypeInfo(
-									TypeInfo(BaseType::ID(interface_member.interfaceID))
-								),
-								infos,
-								"Expected interface: "
-							);
-							this->diagnostic_print_type_info(
-								this->context.getTypeManager().getOrCreateTypeInfo(
-									TypeInfo(BaseType::ID(target_member_interface_id))
-								),
-								infos,
-								"Got interface:      "
-							);
-
-							this->emit_error("Incorrect interface impl", method_init.method, std::move(infos));
-							return Result::ERROR;
-						}
-
-						interface_impl.methodsAndMembers.emplace_back(target_member_impl);
 					}
-
-					method_init_i += 1;
 				}
 			}
 
@@ -41548,62 +41592,33 @@ namespace pcit::panther{
 		if(this->pop_scope_level<PopScopeLevelKind::SYMBOL_END>().isError()){ return Result::ERROR; }
 
 
-
-		if(
-			this->symbol_proc.parent != nullptr
-			&& this->symbol_proc.parent->extra_info.is<SymbolProc::InterfaceImplInfo>()
-		){
-			this->symbol_proc.parent->extra_info.as<SymbolProc::InterfaceImplInfo>().targets.emplace_back(
-				BaseType::Interface::Impl::InterfaceMember{info.target_interface_id, target_type_id, interface_impl}
-			);
-		}
-
-
 		this->propagate_finished_def();
 
 
-
 		bool any_waiting = false;
-		for(const BaseType::Interface::Impl::MethodOrMember& method_or_member : interface_impl.methodsAndMembers){
-			if(method_or_member.is<sema::TemplatedFunc::ID>()){ continue; }
+		for(const BaseType::Interface::Impl::Method& method : interface_impl.methods){
+			if(method.is<sema::TemplatedFunc::ID>()){ continue; }
 
+			const sema::Func& sema_method = this->context.getSemaBuffer().getFunc(method.as<sema::Func::ID>());
+			const BaseType::Function& method_type = this->context.getTypeManager().getFunction(sema_method.typeID);
 
-			auto method_or_member_symbol_proc_id = std::optional<SymbolProc::ID>();
+			if(method_type.attributes.isComptime == false){ continue; }
 
-			if(method_or_member.is<sema::Func::ID>()){
-				const sema::Func& method = this->context.getSemaBuffer().getFunc(method_or_member.as<sema::Func::ID>());
-				const BaseType::Function& method_type = this->context.getTypeManager().getFunction(method.typeID);
-
-				if(method_type.attributes.isComptime == false){ continue; }
-
-				method_or_member_symbol_proc_id = *method.symbolProcID;
+			SymbolProc::ID method_symbol_proc_id = *sema_method.symbolProcID;
 				
-			}else{
-				const BaseType::Interface::Impl::InterfaceMember& interface_member = 
-					method_or_member.as<BaseType::Interface::Impl::InterfaceMember>();
-
-				method_or_member_symbol_proc_id = *interface_member.impl.symbolProc;
-			}
-
 
 			SymbolProc& method_symbol_proc =
-				this->context.symbol_proc_manager.getSymbolProc(*method_or_member_symbol_proc_id);
+				this->context.symbol_proc_manager.getSymbolProc(method_symbol_proc_id);
 
 			// wait on def to make sure the function passed semantic analysis, and PIR decl will already be there
-
-			const SymbolProc::WaitOnResult wait_on_result = [&]() -> SymbolProc::WaitOnResult {
-				if(method_or_member.is<sema::Func::ID>()){
-					return method_symbol_proc.waitOnDefIfNeeded(this->symbol_proc.getID(), this->context);
-				}else{
-					return method_symbol_proc.waitOnPIRDefIfNeeded(this->symbol_proc.getID(), this->context);
-				}
-			}();
+			const SymbolProc::WaitOnResult wait_on_result =
+				method_symbol_proc.waitOnDefIfNeeded(this->symbol_proc.getID(), this->context);
 
 			switch(wait_on_result){
 				case SymbolProc::WaitOnResult::NOT_NEEDED:             break;
 				case SymbolProc::WaitOnResult::WAITING_UNSUSPEND: {
 					this->context.symbol_proc_manager.symbol_proc_unsuspended();
-					this->context.add_task_to_work_manager(*method_or_member_symbol_proc_id);
+					this->context.add_task_to_work_manager(method_symbol_proc_id);
 					[[fallthrough]];
 				}
 				case SymbolProc::WaitOnResult::WAITING:                any_waiting = true; break;

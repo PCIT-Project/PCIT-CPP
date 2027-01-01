@@ -1,6 +1,18 @@
 # Change Log
 
 <!---------------------------------->
+<a name="v0.0.458.0"></a>
+## v0.0.458.0
+
+### Panther
+- Changed interface impl members to take the existing implementation of that interface - specialization is no longer permitted
+	- This is because it is ambiguous which implementation an implementation map (such as `impl(T:IInterface)`) should take
+
+### Misc
+- Updated to [Panther-std v0.0.91.0](https://github.com/PCIT-Project/Panther-std/blob/main/CHANGELOG.md#v0.0.91.0)
+
+
+<!---------------------------------->
 <a name="v0.0.457.0"></a>
 ## v0.0.457.0
 
