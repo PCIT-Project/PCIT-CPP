@@ -1425,7 +1425,10 @@ namespace pcit::panther{
 		SymbolProc* encapsulating_symbol_proc = this->symbol_proc.parent;
 		while(
 			encapsulating_symbol_proc != nullptr
-			&& encapsulating_symbol_proc->getASTNode().kind() == AST::Kind::WHEN_CONDITIONAL
+			&& (
+					encapsulating_symbol_proc->getASTNode().kind() == AST::Kind::WHEN_CONDITIONAL
+					|| encapsulating_symbol_proc->getASTNode().kind() == AST::Kind::WHEN_SWITCH
+				)
 		){
 			encapsulating_symbol_proc = encapsulating_symbol_proc->parent;
 		}
@@ -1439,7 +1442,10 @@ namespace pcit::panther{
 				);
 
 				if(encapsulating_symbol_proc != nullptr){
-					if(then_symbol.getASTNode().kind() == AST::Kind::WHEN_CONDITIONAL){
+					if(
+						then_symbol.getASTNode().kind() == AST::Kind::WHEN_CONDITIONAL
+						|| then_symbol.getASTNode().kind() == AST::Kind::WHEN_SWITCH
+					){
 						const auto lock = std::scoped_lock(
 							encapsulating_symbol_proc->waiting_for_lock, then_symbol.def_waited_on_lock
 						);
@@ -1472,7 +1478,10 @@ namespace pcit::panther{
 				);
 
 				if(encapsulating_symbol_proc != nullptr){
-					if(else_symbol.getASTNode().kind() == AST::Kind::WHEN_CONDITIONAL){
+					if(
+						else_symbol.getASTNode().kind() == AST::Kind::WHEN_CONDITIONAL
+						|| else_symbol.getASTNode().kind() == AST::Kind::WHEN_SWITCH
+					){
 						const auto lock = std::scoped_lock(
 							encapsulating_symbol_proc->waiting_for_lock, else_symbol.def_waited_on_lock
 						);
@@ -1560,7 +1569,7 @@ namespace pcit::panther{
 			}
 		}
 
-		this->propagate_finished_def();
+		this->propagate_finished_def(); // not decl is correct (decl is used to hold all child symbols, whether or not they get passed on)
 		return Result::SUCCESS;
 	}
 
@@ -10252,7 +10261,10 @@ namespace pcit::panther{
 			SymbolProc* encapsulating_symbol_proc = this->symbol_proc.parent;
 			while(
 				encapsulating_symbol_proc != nullptr
-				&& encapsulating_symbol_proc->getASTNode().kind() == AST::Kind::WHEN_CONDITIONAL
+				&& (
+					encapsulating_symbol_proc->getASTNode().kind() == AST::Kind::WHEN_CONDITIONAL
+					|| encapsulating_symbol_proc->getASTNode().kind() == AST::Kind::WHEN_SWITCH
+				)
 			){
 				encapsulating_symbol_proc = encapsulating_symbol_proc->parent;
 			}
@@ -10265,11 +10277,25 @@ namespace pcit::panther{
 					);
 
 					if(encapsulating_symbol_proc != nullptr){
-						const auto lock =
-							std::scoped_lock(encapsulating_symbol_proc->waiting_for_lock, symbol.decl_waited_on_lock);
+						if(
+							symbol.getASTNode().kind() == AST::Kind::WHEN_CONDITIONAL
+							|| symbol.getASTNode().kind() == AST::Kind::WHEN_SWITCH
+						){
+							const auto lock = std::scoped_lock(
+								encapsulating_symbol_proc->waiting_for_lock, symbol.decl_waited_on_lock
+							);
 
-						symbol.decl_waited_on_by.emplace_back(encapsulating_symbol_proc->getID());
-						encapsulating_symbol_proc->waiting_for.emplace_back(symbol_scope_id);
+							symbol.def_waited_on_by.emplace_back(encapsulating_symbol_proc->getID());
+							encapsulating_symbol_proc->waiting_for.emplace_back(symbol_scope_id);
+
+						}else{
+							const auto lock = std::scoped_lock(
+								encapsulating_symbol_proc->waiting_for_lock, symbol.decl_waited_on_lock
+							);
+
+							symbol.decl_waited_on_by.emplace_back(encapsulating_symbol_proc->getID());
+							encapsulating_symbol_proc->waiting_for.emplace_back(symbol_scope_id);
+						}
 					}
 
 					this->set_waiting_for_is_done(symbol_scope_id, this->symbol_proc.getID());	
@@ -10336,7 +10362,7 @@ namespace pcit::panther{
 			}
 		}
 
-		this->propagate_finished_def();
+		this->propagate_finished_def(); // not decl is correct (decl is used to hold all child symbols, whether or not they get passed on)
 		return Result::SUCCESS;
 	}
 

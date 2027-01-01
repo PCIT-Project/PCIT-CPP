@@ -1,6 +1,14 @@
 # Change Log
 
 <!---------------------------------->
+<a name="v0.0.458.1"></a>
+## v0.0.458.1
+
+### Panther
+- Fixed stalling in some cases where a `when` coditional or `when` `switch` is a child of a `when` conditional or `when` `switch` that's a child of a type
+
+
+<!---------------------------------->
 <a name="v0.0.458.0"></a>
 ## v0.0.458.0
 
