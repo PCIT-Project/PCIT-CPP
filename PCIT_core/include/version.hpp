@@ -25,11 +25,11 @@ namespace pcit::core{
 		.major   = 0,
 		.release = 0,
 		.minor   = 458,
-		.patch   = 2,
+		.patch   = 3,
 	};
 
 }
- 	
+
 
 template<>
 struct std::formatter<pcit::core::Version> : std::formatter<std::string> {

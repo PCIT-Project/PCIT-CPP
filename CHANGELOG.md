@@ -1,6 +1,15 @@
 # Change Log
 
 <!---------------------------------->
+<a name="v0.0.458.3"></a>
+## v0.0.458.3
+
+### Panther
+- Fixed incorrect error of circular dependency when a struct implements the 2 or more interfaces that each have at least 1 member
+- Fixed `@_implementsInterface()` for array and array reference types when the interface is a builtin iterable interface
+
+
+<!---------------------------------->
 <a name="v0.0.458.2"></a>
 ## v0.0.458.2
 

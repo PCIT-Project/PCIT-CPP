@@ -7235,7 +7235,6 @@ namespace pcit::panther{
 
 			auto sema_to_pir = SemaToPIR(this->context, this->context.pir_module, this->context.sema_to_pir_data);
 
-			// TODO(FUTURE): put back comptime lower
 			if(should_comptime_lower){
 				auto pir_timer = this->set_scope_pir_timer();
 
@@ -34389,7 +34388,7 @@ namespace pcit::panther{
 			if(find.first != symbol_proc_namespace->end()){
 				found_range.emplace(find.first, find.second);
 				break;
-			}			
+			}
 		}
 		if(found_range.has_value() == false){
 			return WaitOnSymbolProcResult::NOT_FOUND;
@@ -34400,8 +34399,6 @@ namespace pcit::panther{
 		bool any_ready = false;
 		for(auto& pair : *found_range){
 			const SymbolProc::ID& found_symbol_proc_id = pair.second;
-
-			if(found_symbol_proc_id == this->symbol_proc.getID() && ident_str == "impl"){ continue; } // prevent circular dependency when checking for interface impl members
 
 			SymbolProc& found_symbol_proc = this->context.symbol_proc_manager.getSymbolProc(found_symbol_proc_id);
 
@@ -39332,178 +39329,167 @@ namespace pcit::panther{
 
 		switch(target_type.baseTypeID().kind()){
 			case BaseType::Kind::ARRAY: {
-				return false;
-				// IDK why this is here, saving it just in case
+				if(interface_type.sourceID.is<BuiltinModule::ID>() == false){ return false; }
 
-				// const BaseType::Array& array_type =
-				// 	this->context.getTypeManager().getArray(target_type.baseTypeID().arrayID());
-
-
-				// if(interface_type.sourceID.is<BuiltinModule::ID>() == false){ return false; }
-
-				// const std::string_view interface_name = this->context.getSourceManager()
-				// 	[interface_type.sourceID.as<BuiltinModule::ID>()]
-				// 	.getString(interface_type.name.as<BuiltinModule::StringID>());
+				const std::string_view interface_name = this->context.getSourceManager()
+					[interface_type.sourceID.as<BuiltinModule::ID>()]
+					.getString(interface_type.name.as<BuiltinModule::StringID>());
 
 
-				// if(interface_name == "IIterable"){
-				// 	const bool need_to_wait = this->context.symbol_proc_manager.waitOnSymbolProcOfBuiltinSymbolIfNeeded(
-				// 		SymbolProcManager::constevalLookupBuiltinSymbolKind("array.IIterable"),
-				// 		this->symbol_proc.getID(),
-				// 		this->context
-				// 	);
-				// 	if(need_to_wait){ return evo::Unexpected(Result::NEED_TO_WAIT); }
-				// 	return true;
+				if(interface_name == "IIterable"){
+					const bool need_to_wait = this->context.symbol_proc_manager.waitOnSymbolProcOfBuiltinSymbolIfNeeded(
+						SymbolProcManager::constevalLookupBuiltinSymbolKind("array.IIterable"),
+						this->symbol_proc.getID(),
+						this->context
+					);
+					if(need_to_wait){ return evo::Unexpected(Result::NEED_TO_WAIT); }
+					return true;
 
-				// }else if(interface_name == "IIterableRT"){
-				// 	const bool need_to_wait = this->context.symbol_proc_manager.waitOnSymbolProcOfBuiltinSymbolIfNeeded(
-				// 		SymbolProcManager::constevalLookupBuiltinSymbolKind("array.IIterableRT"),
-				// 		this->symbol_proc.getID(),
-				// 		this->context
-				// 	);
-				// 	if(need_to_wait){ return evo::Unexpected(Result::NEED_TO_WAIT); }
-				// 	return true;
+				}else if(interface_name == "IIterableRT"){
+					const bool need_to_wait = this->context.symbol_proc_manager.waitOnSymbolProcOfBuiltinSymbolIfNeeded(
+						SymbolProcManager::constevalLookupBuiltinSymbolKind("array.IIterableRT"),
+						this->symbol_proc.getID(),
+						this->context
+					);
+					if(need_to_wait){ return evo::Unexpected(Result::NEED_TO_WAIT); }
+					return true;
 
-				// }else if(interface_name == "IIterableCT"){
-				// 	const bool need_to_wait = this->context.symbol_proc_manager.waitOnSymbolProcOfBuiltinSymbolIfNeeded(
-				// 		SymbolProcManager::constevalLookupBuiltinSymbolKind("array.IIterableCT"),
-				// 		this->symbol_proc.getID(),
-				// 		this->context
-				// 	);
-				// 	if(need_to_wait){ return evo::Unexpected(Result::NEED_TO_WAIT); }
-				// 	return true;
+				}else if(interface_name == "IIterableCT"){
+					const bool need_to_wait = this->context.symbol_proc_manager.waitOnSymbolProcOfBuiltinSymbolIfNeeded(
+						SymbolProcManager::constevalLookupBuiltinSymbolKind("array.IIterableCT"),
+						this->symbol_proc.getID(),
+						this->context
+					);
+					if(need_to_wait){ return evo::Unexpected(Result::NEED_TO_WAIT); }
+					return true;
 
-				// }else{
-				// 	return false;
-				// }
+				}else{
+					return false;
+				}
 			} break;
 
 			case BaseType::Kind::ARRAY_REF: {
-				return false;
+				const BaseType::ArrayRef& array_ref_type =
+					this->context.getTypeManager().getArrayRef(target_type.baseTypeID().arrayRefID());
 
-				// IDK why this is here, saving it just in case
+				if(interface_type.sourceID.is<BuiltinModule::ID>() == false){ return false; }
 
-				// const BaseType::ArrayRef& array_ref_type =
-				// 	this->context.getTypeManager().getArrayRef(target_type.baseTypeID().arrayRefID());
+				const std::string_view interface_name = this->context.getSourceManager()
+					[interface_type.sourceID.as<BuiltinModule::ID>()]
+					.getString(interface_type.name.as<BuiltinModule::StringID>());
 
-				// if(interface_type.sourceID.is<BuiltinModule::ID>() == false){ return false; }
-
-				// const std::string_view interface_name = this->context.getSourceManager()
-				// 	[interface_type.sourceID.as<BuiltinModule::ID>()]
-				// 	.getString(interface_type.name.as<BuiltinModule::StringID>());
-
-				// if(array_ref_type.isMut){
-				// 	if(interface_name == "IIterableMutRef"){
-				// 		if(array_ref_type.dimensions.size() != 1){
-				// 			this->emit_error(
-				// 				"Cannot iterate over multi-dimensional array references", location
-				// 			);
-				// 			return evo::Unexpected(Result::ERROR);
-				// 		}
+				if(array_ref_type.isMut){
+					if(interface_name == "IIterableMutRef"){
+						if(array_ref_type.dimensions.size() != 1){
+							this->emit_error(
+								"Cannot iterate over multi-dimensional array references", location
+							);
+							return evo::Unexpected(Result::ERROR);
+						}
 						
-				// 		const bool need_to_wait =
-				// 			this->context.symbol_proc_manager.waitOnSymbolProcOfBuiltinSymbolIfNeeded(
-				// 				SymbolProcManager::constevalLookupBuiltinSymbolKind("arrayMutRef.IIterableMutRef"),
-				// 				this->symbol_proc.getID(),
-				// 				this->context
-				// 			);
-				// 		if(need_to_wait){ return evo::Unexpected(Result::NEED_TO_WAIT); }
-				// 		return true;
+						const bool need_to_wait =
+							this->context.symbol_proc_manager.waitOnSymbolProcOfBuiltinSymbolIfNeeded(
+								SymbolProcManager::constevalLookupBuiltinSymbolKind("arrayMutRef.IIterableMutRef"),
+								this->symbol_proc.getID(),
+								this->context
+							);
+						if(need_to_wait){ return evo::Unexpected(Result::NEED_TO_WAIT); }
+						return true;
 
-				// 	}else if(interface_name == "IIterableMutRefRT"){
-				// 		if(array_ref_type.dimensions.size() != 1){
-				// 			this->emit_error(
-				// 				"Cannot iterate over multi-dimensional array references", location
-				// 			);
-				// 			return evo::Unexpected(Result::ERROR);
-				// 		}
+					}else if(interface_name == "IIterableMutRefRT"){
+						if(array_ref_type.dimensions.size() != 1){
+							this->emit_error(
+								"Cannot iterate over multi-dimensional array references", location
+							);
+							return evo::Unexpected(Result::ERROR);
+						}
 						
-				// 		const bool need_to_wait =
-				// 			this->context.symbol_proc_manager.waitOnSymbolProcOfBuiltinSymbolIfNeeded(
-				// 				SymbolProcManager::constevalLookupBuiltinSymbolKind("arrayMutRef.IIterableMutRefRT"),
-				// 				this->symbol_proc.getID(),
-				// 				this->context
-				// 			);
-				// 		if(need_to_wait){ return evo::Unexpected(Result::NEED_TO_WAIT); }
-				// 		return true;
+						const bool need_to_wait =
+							this->context.symbol_proc_manager.waitOnSymbolProcOfBuiltinSymbolIfNeeded(
+								SymbolProcManager::constevalLookupBuiltinSymbolKind("arrayMutRef.IIterableMutRefRT"),
+								this->symbol_proc.getID(),
+								this->context
+							);
+						if(need_to_wait){ return evo::Unexpected(Result::NEED_TO_WAIT); }
+						return true;
 
-				// 	}else if(interface_name == "IIterableMutRefCT"){
-				// 		if(array_ref_type.dimensions.size() != 1){
-				// 			this->emit_error(
-				// 				"Cannot iterate over multi-dimensional array references", location
-				// 			);
-				// 			return evo::Unexpected(Result::ERROR);
-				// 		}
+					}else if(interface_name == "IIterableMutRefCT"){
+						if(array_ref_type.dimensions.size() != 1){
+							this->emit_error(
+								"Cannot iterate over multi-dimensional array references", location
+							);
+							return evo::Unexpected(Result::ERROR);
+						}
 						
 
-				// 		const bool need_to_wait =
-				// 			this->context.symbol_proc_manager.waitOnSymbolProcOfBuiltinSymbolIfNeeded(
-				// 				SymbolProcManager::constevalLookupBuiltinSymbolKind("arrayMutRef.IIterableMutRefCT"),
-				// 				this->symbol_proc.getID(),
-				// 				this->context
-				// 			);
-				// 		if(need_to_wait){ return evo::Unexpected(Result::NEED_TO_WAIT); }
-				// 		return true;
+						const bool need_to_wait =
+							this->context.symbol_proc_manager.waitOnSymbolProcOfBuiltinSymbolIfNeeded(
+								SymbolProcManager::constevalLookupBuiltinSymbolKind("arrayMutRef.IIterableMutRefCT"),
+								this->symbol_proc.getID(),
+								this->context
+							);
+						if(need_to_wait){ return evo::Unexpected(Result::NEED_TO_WAIT); }
+						return true;
 
-				// 	}else{
-				// 		return false;
-				// 	}
-				// }else{
-				// 	if(interface_name == "IIterableRef"){
-				// 		if(array_ref_type.dimensions.size() != 1){
-				// 			this->emit_error(
-				// 				"Cannot iterate over multi-dimensional array references", location
-				// 			);
-				// 			return evo::Unexpected(Result::ERROR);
-				// 		}
+					}else{
+						return false;
+					}
+				}else{
+					if(interface_name == "IIterableRef"){
+						if(array_ref_type.dimensions.size() != 1){
+							this->emit_error(
+								"Cannot iterate over multi-dimensional array references", location
+							);
+							return evo::Unexpected(Result::ERROR);
+						}
 						
-				// 		const bool need_to_wait =
-				// 			this->context.symbol_proc_manager.waitOnSymbolProcOfBuiltinSymbolIfNeeded(
-				// 				SymbolProcManager::constevalLookupBuiltinSymbolKind("arrayRef.IIterableRef"),
-				// 				this->symbol_proc.getID(),
-				// 				this->context
-				// 			);
-				// 		if(need_to_wait){ return evo::Unexpected(Result::NEED_TO_WAIT); }
-				// 		return true;
+						const bool need_to_wait =
+							this->context.symbol_proc_manager.waitOnSymbolProcOfBuiltinSymbolIfNeeded(
+								SymbolProcManager::constevalLookupBuiltinSymbolKind("arrayRef.IIterableRef"),
+								this->symbol_proc.getID(),
+								this->context
+							);
+						if(need_to_wait){ return evo::Unexpected(Result::NEED_TO_WAIT); }
+						return true;
 
-				// 	}else if(interface_name == "IIterableRefRT"){
-				// 		if(array_ref_type.dimensions.size() != 1){
-				// 			this->emit_error(
-				// 				"Cannot iterate over multi-dimensional array references", location
-				// 			);
-				// 			return evo::Unexpected(Result::ERROR);
-				// 		}
+					}else if(interface_name == "IIterableRefRT"){
+						if(array_ref_type.dimensions.size() != 1){
+							this->emit_error(
+								"Cannot iterate over multi-dimensional array references", location
+							);
+							return evo::Unexpected(Result::ERROR);
+						}
 						
-				// 		const bool need_to_wait =
-				// 			this->context.symbol_proc_manager.waitOnSymbolProcOfBuiltinSymbolIfNeeded(
-				// 				SymbolProcManager::constevalLookupBuiltinSymbolKind("arrayRef.IIterableRefRT"),
-				// 				this->symbol_proc.getID(),
-				// 				this->context
-				// 			);
-				// 		if(need_to_wait){ return evo::Unexpected(Result::NEED_TO_WAIT); }
-				// 		return true;
+						const bool need_to_wait =
+							this->context.symbol_proc_manager.waitOnSymbolProcOfBuiltinSymbolIfNeeded(
+								SymbolProcManager::constevalLookupBuiltinSymbolKind("arrayRef.IIterableRefRT"),
+								this->symbol_proc.getID(),
+								this->context
+							);
+						if(need_to_wait){ return evo::Unexpected(Result::NEED_TO_WAIT); }
+						return true;
 
-				// 	}else if(interface_name == "IIterableRefCT"){
-				// 		if(array_ref_type.dimensions.size() != 1){
-				// 			this->emit_error(
-				// 				"Cannot iterate over multi-dimensional array references", location
-				// 			);
-				// 			return evo::Unexpected(Result::ERROR);
-				// 		}
+					}else if(interface_name == "IIterableRefCT"){
+						if(array_ref_type.dimensions.size() != 1){
+							this->emit_error(
+								"Cannot iterate over multi-dimensional array references", location
+							);
+							return evo::Unexpected(Result::ERROR);
+						}
 						
-				// 		const bool need_to_wait =
-				// 			this->context.symbol_proc_manager.waitOnSymbolProcOfBuiltinSymbolIfNeeded(
-				// 				SymbolProcManager::constevalLookupBuiltinSymbolKind("arrayRef.IIterableRefCT"),
-				// 				this->symbol_proc.getID(),
-				// 				this->context
-				// 			);
-				// 		if(need_to_wait){ return evo::Unexpected(Result::NEED_TO_WAIT); }
-				// 		return true;
+						const bool need_to_wait =
+							this->context.symbol_proc_manager.waitOnSymbolProcOfBuiltinSymbolIfNeeded(
+								SymbolProcManager::constevalLookupBuiltinSymbolKind("arrayRef.IIterableRefCT"),
+								this->symbol_proc.getID(),
+								this->context
+							);
+						if(need_to_wait){ return evo::Unexpected(Result::NEED_TO_WAIT); }
+						return true;
 
-				// 	}else{
-				// 		return false;
-				// 	}
-				// }
+					}else{
+						return false;
+					}
+				}
 			} break;
 
 			case BaseType::Kind::STRUCT: { // check if the type impl exists in the definition of the type
@@ -39511,36 +39497,100 @@ namespace pcit::panther{
 					this->context.getTypeManager().getStruct(target_type.baseTypeID().structID());
 
 
-				const WaitOnSymbolProcResult wait_on_symbol_proc_result = this->wait_on_symbol_proc<true>(
-					target_struct.namespacedMembers, "impl"
-				);
+				const auto namespace_impls_find = target_struct.namespacedMembers->equal_range("impl");
 
-				switch(wait_on_symbol_proc_result){
-					case WaitOnSymbolProcResult::NOT_FOUND: case WaitOnSymbolProcResult::ERROR_PASSED_BY_WHEN_COND: {
-						return false;
-					} break;
+				if(namespace_impls_find.first == target_struct.namespacedMembers->end()){ return false; }
 
-					case WaitOnSymbolProcResult::CIRCULAR_DEP_DETECTED:
-					case WaitOnSymbolProcResult::EXISTS_BUT_ERRORED: {
-						return evo::Unexpected(Result::ERROR);
-					} break;
 
-					case WaitOnSymbolProcResult::NEED_TO_WAIT: {
-						return evo::Unexpected(Result::NEED_TO_WAIT);
-					} break;
+				for(auto& pair : evo::IterRange(namespace_impls_find.first, namespace_impls_find.second)){
+					const SymbolProc::ID found_symbol_proc_id = pair.second;
 
-					case WaitOnSymbolProcResult::SEMAS_READY: {
-						// do nothing...
-					} break;
+					SymbolProc& found_symbol_proc =
+						this->context.symbol_proc_manager.getSymbolProc(found_symbol_proc_id);
 
-					case WaitOnSymbolProcResult::IS_TEMPLATE_SUB_SYMBOL:
-						evo::debugFatalBreak("Shouldn't be possible");
+					const SymbolProc::WaitOnResult wait_on_result = found_symbol_proc.waitOnDeclIfNeeded(
+						this->symbol_proc.getID(), this->context
+					);
+
+					switch(wait_on_result){
+						case SymbolProc::WaitOnResult::NOT_NEEDED: {
+							// code is after switch
+						} break;
+
+						case SymbolProc::WaitOnResult::WAITING_UNSUSPEND: {
+							this->context.symbol_proc_manager.symbol_proc_unsuspended();
+							this->context.add_task_to_work_manager(found_symbol_proc_id);
+							[[fallthrough]];
+						}
+
+						case SymbolProc::WaitOnResult::WAITING: {
+							return evo::Unexpected(Result::NEED_TO_WAIT);
+						} break;
+
+						case SymbolProc::WaitOnResult::WAS_ERRORED: {
+							return evo::Unexpected(Result::ERROR);
+						} break;
+
+						case SymbolProc::WaitOnResult::WAS_PASSED_ON_BY_WHEN: {
+							continue;
+						} break;
+
+						case SymbolProc::WaitOnResult::CIRCULAR_DEP_DETECTED: {
+							return evo::Unexpected(Result::ERROR);
+						} break;
+
+						case SymbolProc::WaitOnResult::IS_TEMPLATE_SUB_SYMBOL: {
+							evo::debugFatalBreak("Should be possible");
+						} break;
+					}
+
+
+					if(
+						&interface_type
+						!= &found_symbol_proc.extra_info.as<SymbolProc::InterfaceImplInfo>().target_interface
+					){
+						continue;
+					}
+
+					const SymbolProc::WaitOnResult def_wait_on_result = found_symbol_proc.waitOnDefIfNeeded(
+						this->symbol_proc.getID(), this->context
+					);
+
+					switch(def_wait_on_result){
+						case SymbolProc::WaitOnResult::NOT_NEEDED: {
+							return true;
+						} break;
+
+						case SymbolProc::WaitOnResult::WAITING_UNSUSPEND: {
+							this->context.symbol_proc_manager.symbol_proc_unsuspended();
+							this->context.add_task_to_work_manager(found_symbol_proc_id);
+							[[fallthrough]];
+						}
+
+						case SymbolProc::WaitOnResult::WAITING: {
+							return evo::Unexpected(Result::NEED_TO_WAIT);
+						} break;
+
+						case SymbolProc::WaitOnResult::WAS_ERRORED: {
+							return evo::Unexpected(Result::ERROR);
+						} break;
+
+						case SymbolProc::WaitOnResult::WAS_PASSED_ON_BY_WHEN: {
+							continue;
+						} break;
+
+						case SymbolProc::WaitOnResult::CIRCULAR_DEP_DETECTED: {
+							return evo::Unexpected(Result::ERROR);
+						} break;
+
+						case SymbolProc::WaitOnResult::IS_TEMPLATE_SUB_SYMBOL: {
+							evo::debugFatalBreak("Should be possible");
+						} break;
+					}
 				}
 
-				{
-					const auto lock = std::scoped_lock(interface_type.implsLock);
-					return interface_type.impls.contains(target_type_id);
-				}
+
+				evo::unreachable();
 			} break;
 
 			default: {
