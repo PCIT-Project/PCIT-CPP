@@ -1,6 +1,14 @@
 # Change Log
 
 <!---------------------------------->
+<a name="v0.0.458.2"></a>
+## v0.0.458.2
+
+### Panther
+- Fixed race condition in semantic analysis of interface impl with 1 or more members
+
+
+<!---------------------------------->
 <a name="v0.0.458.1"></a>
 ## v0.0.458.1
 

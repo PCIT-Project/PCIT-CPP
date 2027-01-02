@@ -5757,9 +5757,6 @@ namespace pcit::panther{
 		}
 
 
-
-
-
 		//////////////////
 		// done
 
@@ -7123,8 +7120,52 @@ namespace pcit::panther{
 
 
 			bool any_waiting = false;
+			size_t method_i = 0;
+
 			for(const BaseType::Interface::MethodOrMember& method_or_member : info.target_interface.methodsAndMembers){
-				if(method_or_member.is<BaseType::Interface::InterfaceMember>() == false){ continue; }
+				if(method_or_member.is<BaseType::Interface::InterfaceMember>() == false){
+					const sema::Func& sema_method = this->context.getSemaBuffer().getFunc(
+						info.interface_impl.as<BaseType::Interface::Impl*>()->methods[method_i].as<sema::Func::ID>()
+					);
+
+					SymbolProc& sema_method_symbol_proc = 
+						this->context.symbol_proc_manager.getSymbolProc(*sema_method.symbolProcID);
+
+					const SymbolProc::WaitOnResult wait_on_result = 
+						sema_method_symbol_proc.waitOnPIRDeclIfNeeded(this->symbol_proc.getID(), this->context);
+
+					switch(wait_on_result){
+						case SymbolProc::WaitOnResult::NOT_NEEDED: {
+							// do nothing
+						} break;
+
+						case SymbolProc::WaitOnResult::WAITING_UNSUSPEND:  {
+							this->context.symbol_proc_manager.symbol_proc_unsuspended();
+							this->context.add_task_to_work_manager(*sema_method.symbolProcID);
+							[[fallthrough]];
+						}
+
+						case SymbolProc::WaitOnResult::WAITING: {
+							any_waiting = true;
+						} break;
+
+						case SymbolProc::WaitOnResult::WAS_ERRORED: {
+							return Result::ERROR;
+						} break;
+
+						case SymbolProc::WaitOnResult::WAS_PASSED_ON_BY_WHEN:
+							evo::debugFatalBreak("Should be impossible");
+
+						case SymbolProc::WaitOnResult::CIRCULAR_DEP_DETECTED:
+							evo::debugFatalBreak("Should be impossible");
+
+						case SymbolProc::WaitOnResult::IS_TEMPLATE_SUB_SYMBOL:
+							evo::debugFatalBreak("Should be impossible");
+					}
+
+					method_i += 1;
+					continue;
+				}
 
 				const BaseType::Interface& member_interface = this->context.getTypeManager().getInterface(
 					method_or_member.as<BaseType::Interface::InterfaceMember>().interfaceID
@@ -7174,28 +7215,28 @@ namespace pcit::panther{
 
 
 
-			// const bool should_comptime_lower = [&]() -> bool {
-			// 	if(info.target_interface.methodsAndMembers.size() == 1){
-			// 		if(info.target_interface.methodsAndMembers[0].is<sema::TemplatedFunc::ID>()){ return false; }
-			// 		if(info.target_interface.methodsAndMembers[0].is<sema::Func::ID>() == false){ return true; }
+			const bool should_comptime_lower = [&]() -> bool {
+				if(info.target_interface.methodsAndMembers.size() == 1){
+					if(info.target_interface.methodsAndMembers[0].is<sema::TemplatedFunc::ID>()){ return false; }
+					if(info.target_interface.methodsAndMembers[0].is<sema::Func::ID>() == false){ return true; }
 
-			// 		const sema::Func& func = this->context.getSemaBuffer().getFunc(
-			// 			info.target_interface.methodsAndMembers[0].as<sema::Func::ID>()
-			// 		);
-			// 		const BaseType::Function& func_type = this->context.getTypeManager().getFunction(func.typeID);
+					const sema::Func& func = this->context.getSemaBuffer().getFunc(
+						info.target_interface.methodsAndMembers[0].as<sema::Func::ID>()
+					);
+					const BaseType::Function& func_type = this->context.getTypeManager().getFunction(func.typeID);
 
-			// 		return func_type.attributes.isComptime;
+					return func_type.attributes.isComptime;
 
-			// 	}else{
-			// 		return true;
-			// 	}
-			// }();
+				}else{
+					return true;
+				}
+			}();
 
 
 			auto sema_to_pir = SemaToPIR(this->context, this->context.pir_module, this->context.sema_to_pir_data);
 
 			// TODO(FUTURE): put back comptime lower
-			// if(should_comptime_lower){
+			if(should_comptime_lower){
 				auto pir_timer = this->set_scope_pir_timer();
 
 				sema_to_pir.lowerInterfaceVTableComptime(
@@ -7203,7 +7244,7 @@ namespace pcit::panther{
 					*current_type_id,
 					info.interface_impl.as<BaseType::Interface::Impl*>()->methods
 				);
-			// }
+			}
 		}
 
 		this->propagate_finished_pir_def();
@@ -24596,8 +24637,6 @@ namespace pcit::panther{
 						);
 						return Result::SUCCESS;
 					}
-
-					// evo::unimplemented();
 				}
 
 
